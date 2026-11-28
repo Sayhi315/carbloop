@@ -1,0 +1,3373 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="碳循日記" />
+  <title>碳循日記 CarbLoop v3.0｜蕭捷健碳循環 × 掃碼 × 八大營養標示 OCR</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- html5-qrcode v2.3.8：真實後鏡頭即時條碼掃描與圖片解碼 -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <!-- Tesseract.js v5：瀏覽器端繁體中文＋英文實機 OCR 引擎 -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans TC"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* 全域字體與 iOS 安全區域保護，避免頂部控制鈕遭動態島或預覽列裁切 */
+    html, body {
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+      background-color: #020617;
+      color: #f1f5f9;
+    }
+    .safe-top {
+      padding-top: max(env(safe-area-inset-top), 14px);
+    }
+    .safe-bottom {
+      padding-bottom: max(env(safe-area-inset-bottom), 12px);
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* 條碼掃描雷射線動畫 */
+    @keyframes scanLaser {
+      0% { top: 14%; opacity: 0.85; }
+      50% { top: 82%; opacity: 1; }
+      100% { top: 14%; opacity: 0.85; }
+    }
+    .laser-line {
+      animation: scanLaser 2.1s ease-in-out infinite;
+    }
+
+    /* 熱量圓環平滑動畫 */
+    .ring-circle {
+      transition: stroke-dashoffset 0.55s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.3s ease;
+    }
+
+    /* 面板平滑進場 */
+    @keyframes slideUp {
+      from { transform: translateY(18px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-slide-up {
+      animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* 份量新增預覽斜紋 */
+    .preview-stripes {
+      background-image: repeating-linear-gradient(
+        -45deg,
+        rgba(255, 255, 255, 0.32),
+        rgba(255, 255, 255, 0.32) 5px,
+        transparent 5px,
+        transparent 10px
+      );
+    }
+
+    /* 覆寫 html5-qrcode 內部 DOM 樣式，確保滿版裁切 */
+    #qr-reader {
+      width: 100% !important;
+      border: none !important;
+      overflow: hidden !important;
+    }
+    #qr-reader video {
+      width: 100% !important;
+      height: 100% !important;
+      object-fit: cover !important;
+      border-radius: 1.5rem;
+    }
+    #qr-reader__scan_region {
+      min-height: 220px !important;
+    }
+    #qr-reader__dashboard {
+      display: none !important;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+
+  <!-- 桌機頂部工具列（手機自動隱藏，維持全螢幕原生 App 質感） -->
+  <header class="hidden sm:flex sticky top-0 z-40 items-center justify-between px-6 py-3 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-500 flex items-center justify-center text-slate-950 shadow-lg shadow-emerald-500/20 font-extrabold text-sm">
+        CL
+      </div>
+      <div>
+        <div class="font-extrabold text-slate-100 text-sm tracking-tight flex items-center gap-2">
+          碳循日記 CarbLoop
+          <span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">v3.0 掃碼＋實機 OCR</span>
+        </div>
+        <div class="text-xs text-slate-400">蕭捷健碳水循環 × MyFitnessPal 日誌 × Open Food Facts × Tesseract.js 八大標示辨識</div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button onclick="openOcrModal('', guessCurrentMealByTime())" class="px-3.5 py-1.5 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/30 text-violet-200 text-xs font-bold transition">
+        📸 實機八大標示 OCR
+      </button>
+      <button onclick="switchTab('settings', true)" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition">
+        📐 規格與部署指南
+      </button>
+      <button onclick="openScannerModal()" class="px-4 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition flex items-center gap-1.5 shadow-sm">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10"/></svg>
+        開啟條碼掃描
+      </button>
+    </div>
+  </header>
+
+  <!-- 行動版外殼（手機全滿版，桌機置中 max-w-md 擬真外框） -->
+  <div class="flex flex-col items-center justify-start sm:py-5 sm:px-4 min-h-screen sm:min-h-[calc(100vh-64px)]">
+    <div id="phoneShell" class="relative w-full sm:max-w-md bg-slate-950 sm:rounded-[42px] sm:shadow-[0_24px_80px_-15px_rgba(0,0,0,0.85)] sm:border-[6px] sm:border-slate-800 overflow-hidden flex flex-col min-h-[100dvh] sm:min-h-[820px] sm:h-[860px] sm:max-h-[calc(100vh-88px)]">
+
+      <!-- 桌機擬真狀態列 -->
+      <div class="hidden sm:flex items-center justify-between px-7 pt-2.5 pb-1.5 bg-slate-950 text-[11px] font-semibold text-slate-300 select-none shrink-0 border-b border-slate-900/60">
+        <span id="statusTime">15:24</span>
+        <div class="w-24 h-5 bg-black rounded-full border border-slate-800"></div>
+        <div class="flex items-center gap-1.5 text-slate-300">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M2 18h3v3H2v-3zm5-4h3v7H7v-7zm5-4h3v11h-3V10zm5-5h3v16h-3V5z"/></svg>
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 18c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zm-4.9-2.3l1.4 1.4C9.5 16.4 10.7 16 12 16s2.5.4 3.5 1.1l1.4-1.4C15.6 14.6 13.9 14 12 14s-3.6.6-4.9 1.7zm-2.8-2.8l1.4 1.4C7.3 13 9.5 12 12 12s4.7 1 6.3 2.3l1.4-1.4C17.6 11.1 14.9 10 12 10s-5.6 1.1-7.7 2.9z"/></svg>
+          <div class="w-5 h-2.5 border border-slate-400 rounded-[3px] p-[1px] flex items-center"><div class="w-4 h-full bg-emerald-400 rounded-[1px]"></div></div>
+        </div>
+      </div>
+
+      <!-- 主內容捲動區 -->
+      <main id="appScrollContainer" class="flex-1 overflow-y-auto no-scrollbar pb-28 bg-slate-950">
+        <div id="tabContent"></div>
+      </main>
+
+      <!-- 底部 5 鍵導覽列 -->
+      <nav class="fixed sm:absolute bottom-0 left-0 right-0 bg-slate-900/95 backdrop-blur-xl border-t border-slate-800 px-2 pt-1.5 safe-bottom z-20">
+        <div class="grid grid-cols-5 items-end max-w-md mx-auto">
+          <button onclick="switchTab('dashboard')" data-nav="dashboard" class="nav-btn flex flex-col items-center justify-center py-1 gap-0.5 text-slate-400 transition">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+            <span class="text-[11px] font-semibold">今日</span>
+          </button>
+
+          <button onclick="switchTab('diary')" data-nav="diary" class="nav-btn flex flex-col items-center justify-center py-1 gap-0.5 text-slate-400 transition">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>
+            <span class="text-[11px] font-semibold">日誌</span>
+          </button>
+
+          <!-- 中央懸浮條碼掃描 FAB -->
+          <div class="flex flex-col items-center justify-end -mt-6">
+            <button id="fabButton" onclick="openScannerModal()" aria-label="開啟條碼掃描器" class="w-14 h-14 rounded-2xl text-white shadow-xl flex items-center justify-center transition-transform active:scale-95 ring-4 ring-slate-900">
+              <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 7V5a1 1 0 011-1h2m10 0h2a1 1 0 011 1v2m0 10v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2M7 9v6m3-6v6m3-6v6m4-6v6" />
+              </svg>
+            </button>
+            <span class="text-[10px] font-bold text-slate-300 mt-1">掃條碼</span>
+          </div>
+
+          <button onclick="switchTab('cycle')" data-nav="cycle" class="nav-btn flex flex-col items-center justify-center py-1 gap-0.5 text-slate-400 transition">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+            <span class="text-[11px] font-semibold">週期</span>
+          </button>
+
+          <button onclick="switchTab('settings')" data-nav="settings" class="nav-btn flex flex-col items-center justify-center py-1 gap-0.5 text-slate-400 transition">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            <span class="text-[11px] font-semibold">設定</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- 全畫面 Modal 容器 -->
+      <div id="modalRoot" class="pointer-events-none fixed sm:absolute inset-0 z-30"></div>
+
+      <!-- Toast 通知容器 -->
+      <div id="toastContainer" class="pointer-events-none fixed sm:absolute top-5 sm:top-12 left-4 right-4 z-50 flex flex-col gap-2 items-center"></div>
+
+      <!-- 隱藏節點：供 html5-qrcode 圖片條碼解碼使用 -->
+      <div id="qr-file-temp" class="hidden"></div>
+    </div>
+
+    <div class="hidden sm:flex items-center gap-4 mt-3.5 text-xs text-slate-400">
+      <span>📷 支援 <b class="text-slate-200">手機後鏡頭掃碼</b>、<b class="text-slate-200">Open Food Facts v2 API</b> 與 <b class="text-violet-300">Tesseract.js 台灣八大標示實機 OCR</b></span>
+    </div>
+  </div>
+
+  <!-- ==================== 核心應用程式腳本 ==================== -->
+  <script>
+    /*************************************************************************
+     * 1. 台灣內建 22 筆常見超商／外食／日常食物資料庫（Tier 1）
+     *************************************************************************/
+    const DEFAULT_FOODS = [
+      { id: 'f_soymilk_711', barcode: '4710088412345', name: '統一陽光無糖高纖豆漿', brand: '7-11', servingSize: '1 瓶 (450ml)', calories: 163, carbs: 13.0, protein: 15.3, fat: 5.4, satFat: 0.9, transFat: 0, sugar: 2.1, fiber: 9.0, sodium: 112, sourceType: 'TW_DB', category: '超商飲品', storeReady: true },
+      { id: 'f_chicken_711', barcode: '4710421090118', name: '原味即食嫩雞胸肉', brand: '7-11', servingSize: '1 包 (115g)', calories: 132, carbs: 1.5, protein: 26.0, fat: 2.2, satFat: 0.6, transFat: 0, sugar: 0.5, fiber: 0, sodium: 480, sourceType: 'TW_DB', category: '超商蛋白', storeReady: true },
+      { id: 'f_sweet_potato', barcode: '4710011000081', name: '冰烤地瓜', brand: '7-11', servingSize: '1 條 (150g)', calories: 185, carbs: 42.0, protein: 2.5, fat: 0.5, satFat: 0.1, transFat: 0, sugar: 14.0, fiber: 4.5, sodium: 38, sourceType: 'TW_DB', category: '優質澱粉', storeReady: true },
+      { id: 'f_tea_egg', barcode: '4710011000012', name: '茶葉蛋', brand: '7-11 / 全家', servingSize: '1 顆 (55g)', calories: 75, carbs: 1.0, protein: 7.0, fat: 5.0, satFat: 1.6, transFat: 0, sugar: 0.4, fiber: 0, sodium: 210, sourceType: 'TW_DB', category: '超商蛋白', storeReady: true },
+      { id: 'f_onsen_egg', barcode: '4710011000067', name: '石安牧場溫泉蛋', brand: '7-11', servingSize: '1 顆 (50g)', calories: 72, carbs: 0.9, protein: 6.5, fat: 4.7, satFat: 1.5, transFat: 0, sugar: 0.3, fiber: 0, sodium: 185, sourceType: 'TW_DB', category: '超商蛋白', storeReady: true },
+      { id: 'f_mc_burger', barcode: '4710000888888', name: '勁辣雞腿堡', brand: '麥當勞', servingSize: '1 個', calories: 492, carbs: 43.0, protein: 21.0, fat: 26.0, satFat: 5.8, transFat: 0, sugar: 6.2, fiber: 2.0, sodium: 1080, sourceType: 'TW_DB', category: '高油外食', storeReady: false },
+      { id: 'f_fm_box', barcode: '4710018009214', name: '健身G肉餐盒', brand: '全家 FamilyMart', servingSize: '1 盒 (365g)', calories: 495, carbs: 52.0, protein: 38.0, fat: 14.0, satFat: 3.2, transFat: 0, sugar: 4.5, fiber: 5.2, sodium: 920, sourceType: 'TW_DB', category: '超商餐盒', storeReady: true },
+      { id: 'f_imei_soymilk', barcode: '4710126005112', name: '無加糖厚濃豆奶', brand: '義美', servingSize: '1 瓶 (400ml)', calories: 196, carbs: 10.0, protein: 19.2, fat: 8.8, satFat: 1.4, transFat: 0, sugar: 2.4, fiber: 3.2, sodium: 35, sourceType: 'TW_DB', category: '超商飲品', storeReady: true },
+      { id: 'f_quaker_oats', barcode: '4710043001055', name: '桂格大燕麥片', brand: '桂格', servingSize: '1 份 (40g)', calories: 148, carbs: 26.8, protein: 5.2, fat: 2.8, satFat: 0.5, transFat: 0, sugar: 0.5, fiber: 4.2, sodium: 3, sourceType: 'TW_DB', category: '優質澱粉', storeReady: false },
+      { id: 'f_sousvide_herb', barcode: '4710154012348', name: '舒肥嫩雞胸 義式香草', brand: '全家 / 大成', servingSize: '1 包 (110g)', calories: 126, carbs: 1.8, protein: 25.4, fat: 2.0, satFat: 0.5, transFat: 0, sugar: 0.6, fiber: 0, sodium: 455, sourceType: 'TW_DB', category: '超商蛋白', storeReady: true },
+      { id: 'f_greek_yogurt', barcode: '4710247008812', name: '希臘式無糖優格', brand: '光泉 / 質立', servingSize: '1 份 (150g)', calories: 115, carbs: 6.0, protein: 15.0, fat: 3.5, satFat: 2.1, transFat: 0, sugar: 5.2, fiber: 0, sodium: 65, sourceType: 'TW_DB', category: '超商蛋白', storeReady: true },
+      { id: 'f_americano', barcode: '4710011000029', name: '美式黑咖啡 (大杯無糖)', brand: '7-11 CITY CAFE', servingSize: '1 杯 (480ml)', calories: 15, carbs: 2.0, protein: 0.5, fat: 0, satFat: 0, transFat: 0, sugar: 0, fiber: 0, sodium: 10, sourceType: 'TW_DB', category: '超商飲品', storeReady: true },
+      { id: 'f_banana', barcode: '4710000000099', name: '台灣香蕉 (中)', brand: '超商鮮果', servingSize: '1 根 (100g)', calories: 89, carbs: 23.0, protein: 1.1, fat: 0.3, satFat: 0.1, transFat: 0, sugar: 12.0, fiber: 2.6, sodium: 1, sourceType: 'TW_DB', category: '優質澱粉', storeReady: true },
+      { id: 'f_salmon_onigiri', barcode: '4710011000159', name: '炙燒鮭魚御飯糰', brand: '7-11', servingSize: '1 個 (108g)', calories: 206, carbs: 35.2, protein: 6.4, fat: 4.4, satFat: 0.9, transFat: 0, sugar: 1.2, fiber: 1.0, sodium: 385, sourceType: 'TW_DB', category: '優質澱粉', storeReady: true },
+      { id: 'f_subway_chicken', barcode: '4719990001001', name: '嫩切雞肉 6吋潛艇堡(不加醬)', brand: 'Subway', servingSize: '1 份 (6吋)', calories: 310, carbs: 44.0, protein: 23.0, fat: 4.5, satFat: 1.1, transFat: 0, sugar: 6.0, fiber: 4.0, sodium: 580, sourceType: 'TW_DB', category: '外食輕食', storeReady: false },
+      { id: 'f_edamame', barcode: '4710018003328', name: '鹽味毛豆', brand: '全家 FamilyMart', servingSize: '1 包 (100g)', calories: 125, carbs: 9.0, protein: 11.5, fat: 5.0, satFat: 0.7, transFat: 0, sugar: 1.8, fiber: 4.8, sodium: 290, sourceType: 'TW_DB', category: '超商蛋白', storeReady: true },
+      { id: 'f_whey', barcode: '4718881234567', name: '分離乳清蛋白飲', brand: '運動補給', servingSize: '1 份 (35g)', calories: 135, carbs: 3.5, protein: 26.0, fat: 1.8, satFat: 0.6, transFat: 0, sugar: 1.5, fiber: 0.5, sodium: 95, sourceType: 'TW_DB', category: '運動補給', storeReady: false },
+      { id: 'f_broccoli', barcode: '4710085112233', name: '水煮綠花椰菜', brand: '原型蔬菜', servingSize: '1 份 (150g)', calories: 48, carbs: 9.0, protein: 4.2, fat: 0.4, satFat: 0.1, transFat: 0, sugar: 2.2, fiber: 4.2, sodium: 45, sourceType: 'TW_DB', category: '原型蔬菜', storeReady: false },
+      { id: 'f_white_rice', barcode: '4710000000001', name: '白飯', brand: '原型澱粉', servingSize: '1 碗 (180g)', calories: 234, carbs: 51.0, protein: 4.3, fat: 0.5, satFat: 0.1, transFat: 0, sugar: 0.2, fiber: 0.6, sodium: 4, sourceType: 'TW_DB', category: '優質澱粉', storeReady: false },
+      { id: 'f_nuts', barcode: '4710126998877', name: '無調味綜合堅果隨手包', brand: '萬歲牌 / 超商', servingSize: '1 包 (25g)', calories: 155, carbs: 5.0, protein: 5.0, fat: 13.0, satFat: 1.8, transFat: 0, sugar: 1.2, fiber: 2.2, sodium: 42, sourceType: 'TW_DB', category: '健康油脂', storeReady: true },
+      { id: 'f_egg_crepe', barcode: '4710000000201', name: '原味蛋餅 (少油)', brand: '台灣早餐店', servingSize: '1 份', calories: 275, carbs: 32.0, protein: 11.0, fat: 11.5, satFat: 2.5, transFat: 0, sugar: 1.5, fiber: 1.0, sodium: 490, sourceType: 'TW_DB', category: '早餐外食', storeReady: false },
+      { id: 'f_tofu_711', barcode: '4710088439120', name: '中華嫩豆腐', brand: '7-11 / 全聯', servingSize: '1 盒 (300g)', calories: 156, carbs: 4.8, protein: 15.6, fat: 8.4, satFat: 1.3, transFat: 0, sugar: 1.2, fiber: 0.9, sodium: 24, sourceType: 'TW_DB', category: '超商蛋白', storeReady: true }
+    ];
+
+    /*************************************************************************
+     * 2. 主題色、餐別、週期模板與昨日範例資料
+     *************************************************************************/
+    const DAY_THEMES = {
+      HIGH: {
+        key: 'HIGH', label: '高碳日', emoji: '🔴', color: '#f43f5e',
+        bgGradient: 'from-rose-600 via-rose-500 to-pink-600',
+        softBg: 'bg-rose-500/10', softBorder: 'border-rose-500/30', text: 'text-rose-400', badge: 'bg-rose-500/20 text-rose-300 border border-rose-500/30',
+        advice: '適合練腿、長距離有氧或聚餐｜嚴格控油防囤脂'
+      },
+      MEDIUM: {
+        key: 'MEDIUM', label: '中碳日', emoji: '🟡', color: '#f59e0b',
+        bgGradient: 'from-amber-600 via-amber-500 to-orange-500',
+        softBg: 'bg-amber-500/10', softBorder: 'border-amber-500/30', text: 'text-amber-400', badge: 'bg-amber-500/20 text-amber-300 border border-amber-500/30',
+        advice: '適合上半身重訓、節奏跑或中強度有氧'
+      },
+      LOW: {
+        key: 'LOW', label: '低碳日', emoji: '🟢', color: '#10b981',
+        bgGradient: 'from-emerald-600 via-emerald-500 to-teal-600',
+        softBg: 'bg-emerald-500/10', softBorder: 'border-emerald-500/30', text: 'text-emerald-400', badge: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30',
+        advice: '適合休息日、伸展或超慢跑｜穩糖優先、補足好油與蔬菜'
+      }
+    };
+
+    const MEAL_SECTIONS = [
+      { key: 'BREAKFAST', name: '早餐', icon: '☀️', desc: '啟動代謝、補足優質蛋白' },
+      { key: 'LUNCH', name: '午餐', icon: '🍱', desc: '原型食材與足夠蔬菜纖維' },
+      { key: 'DINNER', name: '晚餐', icon: '🌙', desc: '依剩餘配額精準收尾' },
+      { key: 'WORKOUT', name: '運動前後補給', icon: '💪', desc: '高碳日建議將 50%~70% 碳水安排於此時' },
+      { key: 'SNACK', name: '點心／飲品', icon: '☕', desc: '超商補給、豆漿、優格或乳清' }
+    ];
+
+    const WEEK_DAYS = ['週一', '週二', '週三', '週四', '週五', '週六', '週日'];
+
+    const CYCLE_TEMPLATES = [
+      { id: 'balanced', name: '標準 2高 3中 2低', subtitle: '上班族平衡首選｜週末訓練聚餐', plan: ['MEDIUM', 'MEDIUM', 'LOW', 'LOW', 'MEDIUM', 'HIGH', 'HIGH'] },
+      { id: 'fatloss', name: '加速減脂 1高 4中 2低', subtitle: '穩健熱量赤字｜突破減脂停滯期', plan: ['MEDIUM', 'LOW', 'MEDIUM', 'LOW', 'MEDIUM', 'HIGH', 'MEDIUM'] },
+      { id: 'leanbulk', name: '乾淨增肌 3高 3中 1低', subtitle: '高強度訓練配額｜乾淨增肌', plan: ['HIGH', 'MEDIUM', 'HIGH', 'LOW', 'MEDIUM', 'HIGH', 'MEDIUM'] }
+    ];
+
+    const DEFAULT_SAVED_MEALS = [
+      {
+        id: 'sm_711_breakfast', name: '7-11 減脂黃金早餐', tag: '低碳友善',
+        items: [{ foodId: 'f_soymilk_711', servings: 1 }, { foodId: 'f_tea_egg', servings: 1 }, { foodId: 'f_americano', servings: 1 }]
+      },
+      {
+        id: 'sm_lowcarb_saver', name: '低碳日超商蛋白救星', tag: '高蛋白低脂',
+        items: [{ foodId: 'f_chicken_711', servings: 1 }, { foodId: 'f_edamame', servings: 1 }, { foodId: 'f_onsen_egg', servings: 1 }]
+      },
+      {
+        id: 'sm_highcarb_workout', name: '高碳日練後充碳組', tag: '高碳低脂',
+        items: [{ foodId: 'f_whey', servings: 1 }, { foodId: 'f_sweet_potato', servings: 1 }, { foodId: 'f_banana', servings: 1 }]
+      }
+    ];
+
+    const YESTERDAY_MEALS = {
+      BREAKFAST: [{ foodId: 'f_soymilk_711', servings: 1 }, { foodId: 'f_tea_egg', servings: 2 }],
+      LUNCH: [{ foodId: 'f_fm_box', servings: 1 }],
+      DINNER: [{ foodId: 'f_chicken_711', servings: 1 }, { foodId: 'f_broccoli', servings: 1 }, { foodId: 'f_tofu_711', servings: 0.5 }],
+      WORKOUT: [{ foodId: 'f_whey', servings: 1 }, { foodId: 'f_banana', servings: 1 }],
+      SNACK: [{ foodId: 'f_greek_yogurt', servings: 1 }]
+    };
+
+    const STORAGE_KEY = 'carbloop_v3_state';
+
+    /*************************************************************************
+     * 3. 應用程式狀態與 localStorage 持久化
+     *************************************************************************/
+    function createDefaultState() {
+      return {
+        profile: {
+          weightKg: 52,
+          heightCm: 162,
+          goal: 'FAT_LOSS',
+          proteinMult: 2.0,
+          carbMult: { HIGH: 2.8, MEDIUM: 1.8, LOW: 1.15 },
+          fatPct: { HIGH: 18, MEDIUM: 27, LOW: 33 }
+        },
+        weeklyPlan: ['LOW', 'MEDIUM', 'MEDIUM', 'LOW', 'MEDIUM', 'HIGH', 'HIGH'],
+        todayIndex: 5, // 預設週六高碳日
+        waterMl: 1000,
+        exerciseKcal: 240,
+        logs: [
+          { id: 'log_1', meal: 'BREAKFAST', foodId: 'f_soymilk_711', servings: 1, timestamp: Date.now() - 18000000 },
+          { id: 'log_2', meal: 'BREAKFAST', foodId: 'f_tea_egg', servings: 1, timestamp: Date.now() - 17900000 },
+          { id: 'log_3', meal: 'LUNCH', foodId: 'f_chicken_711', servings: 1, timestamp: Date.now() - 7200000 },
+          { id: 'log_4', meal: 'LUNCH', foodId: 'f_sweet_potato', servings: 1, timestamp: Date.now() - 7100000 },
+          { id: 'log_5', meal: 'SNACK', foodId: 'f_greek_yogurt', servings: 1, timestamp: Date.now() - 1800000 }
+        ],
+        recentFoodIds: ['f_chicken_711', 'f_soymilk_711', 'f_sweet_potato', 'f_tea_egg', 'f_salmon_onigiri', 'f_subway_chicken'],
+        customFoods: [],
+        savedMeals: JSON.parse(JSON.stringify(DEFAULT_SAVED_MEALS))
+      };
+    }
+
+    const uiState = {
+      activeTab: 'dashboard',
+      showDevSpec: false,
+      devSpecSubTab: 'deploy', // deploy | formula | ocr | sql
+      swapMode: false,
+      swapSourceIndex: null,
+      selectedMealForAdd: 'DINNER',
+      addFoodTab: 'all', // all | recent | meals | myfoods
+      searchQuery: '',
+      continuousScan: false,
+      scanCart: [],
+      cameraStatus: 'idle', // idle | starting | running | blocked | error
+      cameraErrorMsg: '',
+      isTorchOn: false,
+      torchSupported: false,
+      lookupLoading: false,
+      lookupCode: ''
+    };
+
+    // html5-qrcode 實例、防重複鎖、外部暫存食物、Tesseract 單例 Worker
+    let activeHtml5QrCode = null;
+    let lastDecodedRef = { code: '', time: 0 };
+    let pendingExternalFood = null;
+    let tesseractWorker = null;
+    let tesseractWorkerPromise = null;
+    let ocrProgressHandler = null;
+
+    let appState = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createDefaultState();
+        const parsed = JSON.parse(raw);
+        const def = createDefaultState();
+        return {
+          ...def,
+          ...parsed,
+          profile: {
+            ...def.profile,
+            ...(parsed.profile || {}),
+            carbMult: { ...def.profile.carbMult, ...(parsed.profile?.carbMult || {}) },
+            fatPct: { ...def.profile.fatPct, ...(parsed.profile?.fatPct || {}) }
+          }
+        };
+      } catch (e) {
+        return createDefaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        console.warn('localStorage 儲存失敗：', e);
+      }
+    }
+
+    /*************************************************************************
+     * 4. 工具函式與蕭捷健碳循環計算引擎
+     *************************************************************************/
+    function round1(n) {
+      return Math.round((Number(n) || 0) * 10) / 10;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getAllFoods() {
+      return [...appState.customFoods, ...DEFAULT_FOODS];
+    }
+
+    function getFoodById(id) {
+      if (pendingExternalFood && pendingExternalFood.id === id) return pendingExternalFood;
+      return getAllFoods().find(f => f.id === id) || null;
+    }
+
+    function getFoodByBarcodeLocal(code) {
+      const clean = String(code || '').trim();
+      const customMatch = appState.customFoods.find(f => f.barcode === clean);
+      if (customMatch) return customMatch;
+      return DEFAULT_FOODS.find(f => f.barcode === clean) || null;
+    }
+
+    function getSourceBadge(food) {
+      if (!food) return { label: '食物資料', short: '食物', cls: 'bg-slate-800 text-slate-300' };
+      if (food.sourceType === 'OFF') {
+        const per100 = food.isPer100gFallback ? ' (per 100g)' : '';
+        return { label: `🌐 Open Food Facts${per100}`, short: '🌐 OFF', cls: 'bg-sky-500/20 text-sky-300 border border-sky-500/30' };
+      }
+      if (food.sourceType === 'OCR') {
+        return { label: '📸 OCR 標示建檔', short: '📸 OCR', cls: 'bg-violet-500/20 text-violet-300 border border-violet-500/30' };
+      }
+      if (food.sourceType === 'USER_CUSTOM') {
+        return { label: '👤 我的自建', short: '👤 自建', cls: 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' };
+      }
+      return { label: '✅ 台灣內建庫', short: '✅ 台灣庫', cls: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' };
+    }
+
+    function getTodayDayType() {
+      return appState.weeklyPlan[appState.todayIndex] || 'MEDIUM';
+    }
+
+    function calculateDayTargets(dayType) {
+      const p = appState.profile;
+      const weight = Math.max(30, Number(p.weightKg) || 52);
+      const proteinMult = Math.max(1.0, Number(p.proteinMult) || 2.0);
+      const carbMult = Math.max(0.5, Number(p.carbMult[dayType]) || 1.5);
+      const fatPct = Math.min(50, Math.max(10, Number(p.fatPct[dayType]) || 25));
+
+      const protein = Math.round(weight * proteinMult);
+      const carbs = Math.round(weight * carbMult);
+      const nonFatKcal = protein * 4 + carbs * 4;
+      const calories = Math.round(nonFatKcal / (1 - fatPct / 100));
+      const fat = Math.round(Math.max(0, calories - nonFatKcal) / 9);
+
+      return { calories, carbs, protein, fat, fatPct };
+    }
+
+    function calculateDailyTotals() {
+      let calories = 0, carbs = 0, protein = 0, fat = 0;
+      for (const log of appState.logs) {
+        const food = getFoodById(log.foodId);
+        if (!food) continue;
+        const s = Number(log.servings) || 1;
+        calories += food.calories * s;
+        carbs += food.carbs * s;
+        protein += food.protein * s;
+        fat += food.fat * s;
+      }
+      return { calories: Math.round(calories), carbs: round1(carbs), protein: round1(protein), fat: round1(fat) };
+    }
+
+    function calculateMealSubtotal(mealKey) {
+      let calories = 0, carbs = 0, protein = 0, fat = 0;
+      for (const log of appState.logs) {
+        if (log.meal !== mealKey) continue;
+        const food = getFoodById(log.foodId);
+        if (!food) continue;
+        const s = Number(log.servings) || 1;
+        calories += food.calories * s;
+        carbs += food.carbs * s;
+        protein += food.protein * s;
+        fat += food.fat * s;
+      }
+      return { calories: Math.round(calories), carbs: round1(carbs), protein: round1(protein), fat: round1(fat) };
+    }
+
+    function evaluateFoodCompatibility(food, servings = 1, excludeLogId = null) {
+      const dayType = getTodayDayType();
+      const targets = calculateDayTargets(dayType);
+      const totals = calculateDailyTotals();
+      let curC = totals.carbs, curF = totals.fat;
+      if (excludeLogId) {
+        const old = appState.logs.find(l => l.id === excludeLogId);
+        if (old) {
+          const oldF = getFoodById(old.foodId);
+          if (oldF) {
+            curC = Math.max(0, curC - oldF.carbs * old.servings);
+            curF = Math.max(0, curF - oldF.fat * old.servings);
+          }
+        }
+      }
+
+      const addC = food.carbs * servings;
+      const addP = food.protein * servings;
+      const addF = food.fat * servings;
+      const nextC = round1(curC + addC);
+      const nextF = round1(curF + addF);
+
+      if (dayType === 'HIGH') {
+        if (addF >= 14 || nextF > targets.fat) {
+          return {
+            level: 'danger',
+            badge: '🔴 高碳低脂防呆警示',
+            reason: `此份含脂肪 ${round1(addF)}g，加入後今日脂肪達 ${nextF}g（目標上限 ${targets.fat}g）。高碳日油脂偏高，易與胰島素協同囤脂！`
+          };
+        }
+        if (addC >= 18 && addF <= 6) {
+          return {
+            level: 'good',
+            badge: '🟢 適合（高碳日優質充碳）',
+            reason: `提供 ${round1(addC)}g 碳水且油脂僅 ${round1(addF)}g，非常適合安排於運動前後補肝醣。`
+          };
+        }
+      }
+
+      if (dayType === 'LOW') {
+        if (addC >= 22 || nextC > targets.carbs) {
+          return {
+            level: 'danger',
+            badge: '🔴 低碳日碳水超標警示',
+            reason: `此份含碳水 ${round1(addC)}g，加入後今日碳水達 ${nextC}g（目標上限 ${targets.carbs}g），建議減半或改於高/中碳日食用。`
+          };
+        }
+        if (addP >= 10 && addC <= 12) {
+          return {
+            level: 'good',
+            badge: '🟢 適合（低碳日極佳蛋白）',
+            reason: `高蛋白 ${round1(addP)}g 搭配低碳水 ${round1(addC)}g，穩糖並守住肌肉量。`
+          };
+        }
+      }
+
+      if (nextF > targets.fat * 1.1 || nextC > targets.carbs * 1.1) {
+        return {
+          level: 'warn',
+          badge: '🟡 注意份量控制',
+          reason: `加入後部分營養素將略超出今日${DAY_THEMES[dayType].label}目標，可調整為 0.5 份。`
+        };
+      }
+
+      return {
+        level: 'good',
+        badge: `🟢 符合今日${DAY_THEMES[dayType].label}配額`,
+        reason: `加入後三大營養素皆落在安全區間內。`
+      };
+    }
+
+    function computeStoreRecommendations() {
+      const dayType = getTodayDayType();
+      const targets = calculateDayTargets(dayType);
+      const totals = calculateDailyTotals();
+      const remP = Math.max(0, round1(targets.protein - totals.protein));
+      const remC = Math.max(0, round1(targets.carbs - totals.carbs));
+      const remF = Math.max(0, round1(targets.fat - totals.fat));
+
+      const pool = DEFAULT_FOODS.filter(f => f.storeReady && f.calories > 20);
+      const chosen = [];
+      let curP = 0, curC = 0, curF = 0;
+
+      for (let step = 0; step < 3; step++) {
+        const needP = remP - curP;
+        const needC = remC - curC;
+        const needF = remF - curF;
+        if (needP <= 5 && needC <= 8) break;
+
+        let bestItem = null;
+        let bestScore = -Infinity;
+        for (const item of pool) {
+          if (chosen.some(c => c.id === item.id)) continue;
+          const overC = Math.max(0, (curC + item.carbs) - remC - (dayType === 'LOW' ? 4 : 12));
+          const overF = Math.max(0, (curF + item.fat) - remF - (dayType === 'HIGH' ? 2 : 8));
+          const overP = Math.max(0, (curP + item.protein) - remP - 16);
+
+          const score =
+            Math.min(Math.max(0, needP), item.protein) * 3.2 +
+            Math.min(Math.max(0, needC), item.carbs) * 1.8 +
+            Math.min(Math.max(0, needF), item.fat) * 0.8 -
+            (dayType === 'HIGH' ? overF * 8.5 : overF * 3) -
+            (dayType === 'LOW' ? overC * 8.5 : overC * 2.5) -
+            overP * 1.4;
+
+          if (score > bestScore && score > 6) {
+            bestScore = score;
+            bestItem = item;
+          }
+        }
+        if (!bestItem) break;
+        chosen.push(bestItem);
+        curP += bestItem.protein;
+        curC += bestItem.carbs;
+        curF += bestItem.fat;
+      }
+
+      if (chosen.length === 0) chosen.push(DEFAULT_FOODS.find(f => f.id === 'f_tea_egg'));
+
+      return {
+        remP, remC, remF,
+        items: chosen,
+        sum: {
+          calories: Math.round(chosen.reduce((s, i) => s + i.calories, 0)),
+          carbs: round1(chosen.reduce((s, i) => s + i.carbs, 0)),
+          protein: round1(chosen.reduce((s, i) => s + i.protein, 0)),
+          fat: round1(chosen.reduce((s, i) => s + i.fat, 0))
+        }
+      };
+    }
+
+    function guessCurrentMealByTime() {
+      const h = new Date().getHours();
+      if (h < 10) return 'BREAKFAST';
+      if (h < 15) return 'LUNCH';
+      if (h < 17) return 'SNACK';
+      return 'DINNER';
+    }
+
+    /*************************************************************************
+     * 5. 真實鏡頭掃碼引擎 (html5-qrcode) ＋ 三層免費條碼查詢
+     *************************************************************************/
+    async function stopRealCamera() {
+      if (activeHtml5QrCode) {
+        try {
+          if (uiState.cameraStatus === 'running' || uiState.cameraStatus === 'starting') {
+            await activeHtml5QrCode.stop();
+          }
+        } catch (err) {
+          console.debug('stop camera ignored:', err);
+        }
+        try {
+          activeHtml5QrCode.clear();
+        } catch (err) {
+          console.debug('clear camera ignored:', err);
+        }
+        activeHtml5QrCode = null;
+      }
+      uiState.cameraStatus = 'idle';
+      uiState.isTorchOn = false;
+      uiState.torchSupported = false;
+    }
+
+    async function startRealCamera() {
+      await stopRealCamera();
+
+      const isLocalhost = ['localhost', '127.0.0.1'].includes(location.hostname);
+      if (!window.isSecureContext && !isLocalhost) {
+        uiState.cameraStatus = 'blocked';
+        uiState.cameraErrorMsg = '目前網址並非 HTTPS 加密連線，手機瀏覽器會自動封鎖即時鏡頭權限。';
+        renderCameraViewportArea();
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        uiState.cameraStatus = 'blocked';
+        uiState.cameraErrorMsg = '目前處於預覽沙盒或瀏覽器未開放相機存取介面。';
+        renderCameraViewportArea();
+        return;
+      }
+      if (typeof Html5Qrcode === 'undefined') {
+        uiState.cameraStatus = 'error';
+        uiState.cameraErrorMsg = '條碼掃描套件載入中或網路離線，請使用手動輸入條碼或內建資料庫。';
+        renderCameraViewportArea();
+        return;
+      }
+
+      uiState.cameraStatus = 'starting';
+      uiState.cameraErrorMsg = '';
+      renderCameraViewportArea();
+
+      try {
+        const readerEl = document.getElementById('qr-reader');
+        if (!readerEl) return;
+
+        const formats = [
+          Html5QrcodeSupportedFormats.EAN_13,
+          Html5QrcodeSupportedFormats.EAN_8,
+          Html5QrcodeSupportedFormats.UPC_A,
+          Html5QrcodeSupportedFormats.UPC_E,
+          Html5QrcodeSupportedFormats.CODE_128
+        ];
+
+        activeHtml5QrCode = new Html5Qrcode('qr-reader', {
+          formatsToSupport: formats,
+          verbose: false
+        });
+
+        await activeHtml5QrCode.start(
+          { facingMode: 'environment' },
+          {
+            fps: 10,
+            qrbox: (vw, vh) => ({
+              width: Math.max(180, Math.min(270, Math.floor(vw * 0.82))),
+              height: Math.max(88, Math.min(125, Math.floor(vh * 0.48)))
+            }),
+            aspectRatio: 1.5
+          },
+          (decodedText) => {
+            const now = Date.now();
+            if (lastDecodedRef.code === decodedText && now - lastDecodedRef.time < 2500) return;
+            lastDecodedRef = { code: decodedText, time: now };
+            if (navigator.vibrate) navigator.vibrate(45);
+            handleBarcodeInput(decodedText, true);
+          },
+          () => {}
+        );
+
+        uiState.cameraStatus = 'running';
+
+        try {
+          const caps = activeHtml5QrCode.getRunningTrackCameraCapabilities();
+          uiState.torchSupported = Boolean(caps && caps.torchFeature && caps.torchFeature().isSupported());
+        } catch (e) {
+          uiState.torchSupported = false;
+        }
+
+        renderCameraControlsOnly();
+        showToast('📷 後置鏡頭已啟動，請對準商品條碼', 'success');
+      } catch (err) {
+        const errName = err?.name || '';
+        const errText = String(err?.message || err || '');
+        await stopRealCamera();
+
+        if (
+          errName === 'NotAllowedError' ||
+          errName === 'PermissionDeniedError' ||
+          errText.toLowerCase().includes('permission') ||
+          errText.toLowerCase().includes('notallowed') ||
+          errText.toLowerCase().includes('denied') ||
+          window.self !== window.top
+        ) {
+          uiState.cameraStatus = 'blocked';
+          uiState.cameraErrorMsg = '偵測到相機權限被拒絕或位於預覽沙盒（iframe）內，無法直接開啟即時串流鏡頭。';
+        } else if (errName === 'NotFoundError' || errText.toLowerCase().includes('notfound')) {
+          uiState.cameraStatus = 'blocked';
+          uiState.cameraErrorMsg = '此裝置找不到可用的後置相機。';
+        } else {
+          uiState.cameraStatus = 'error';
+          uiState.cameraErrorMsg = `無法開啟鏡頭：${errText.slice(0, 80)}`;
+        }
+        renderCameraViewportArea();
+      }
+    }
+
+    async function toggleTorch() {
+      if (!activeHtml5QrCode || uiState.cameraStatus !== 'running' || !uiState.torchSupported) return;
+      try {
+        const next = !uiState.isTorchOn;
+        await activeHtml5QrCode.applyVideoConstraints({ advanced: [{ torch: next }] });
+        uiState.isTorchOn = next;
+        renderCameraControlsOnly();
+      } catch (err) {
+        showToast('此鏡頭不支援網頁補光燈控制', 'warn');
+      }
+    }
+
+    async function handlePhotoBarcodeUpload(inputEl) {
+      const file = inputEl?.files?.[0];
+      if (!file) return;
+      inputEl.value = '';
+
+      if (typeof Html5Qrcode === 'undefined') {
+        showToast('條碼解碼引擎尚未載入，請檢查網路連線', 'warn');
+        return;
+      }
+
+      await stopRealCamera();
+      uiState.lookupLoading = true;
+      uiState.lookupCode = '正在從照片解析條碼...';
+      renderCameraViewportArea();
+
+      try {
+        const formats = [
+          Html5QrcodeSupportedFormats.EAN_13,
+          Html5QrcodeSupportedFormats.EAN_8,
+          Html5QrcodeSupportedFormats.UPC_A,
+          Html5QrcodeSupportedFormats.UPC_E,
+          Html5QrcodeSupportedFormats.CODE_128
+        ];
+        const fileScanner = new Html5Qrcode('qr-file-temp', { formatsToSupport: formats, verbose: false });
+        const decodedText = await fileScanner.scanFile(file, false);
+        try { fileScanner.clear(); } catch (_) {}
+
+        uiState.lookupLoading = false;
+        uiState.lookupCode = '';
+        showToast(`✅ 照片條碼解析成功：${decodedText}`, 'success');
+        await handleBarcodeInput(decodedText, false);
+      } catch (err) {
+        uiState.lookupLoading = false;
+        uiState.lookupCode = '';
+        renderCameraViewportArea();
+        showToast('照片中未偵測到清晰條碼，請近拍或直接改用「拍營養標示 OCR」', 'warn');
+      }
+    }
+
+    async function handleBarcodeInput(rawCode, fromLiveCamera = false) {
+      const code = String(rawCode || '').trim().replace(/\s+/g, '');
+      if (!code) {
+        showToast('請輸入有效的 EAN / UPC 條碼數字', 'warn');
+        return;
+      }
+
+      if (fromLiveCamera && !uiState.continuousScan) {
+        await stopRealCamera();
+      }
+
+      // Tier 1：本機自建庫 ＋ 台灣內建 22 筆超商庫
+      const localFood = getFoodByBarcodeLocal(code);
+      if (localFood) {
+        onBarcodeResolved(localFood);
+        return;
+      }
+
+      // Tier 2：即時查詢 Open Food Facts v2 API（8 秒逾時保護）
+      uiState.lookupLoading = true;
+      uiState.lookupCode = code;
+      renderCameraViewportArea();
+
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 8000);
+        const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,product_name_zh,brands,serving_size,serving_quantity,nutriments,image_small_url`;
+
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(timeoutId);
+
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.status === 1 && data.product) {
+            const parsed = parseOpenFoodFactsProduct(code, data.product);
+            uiState.lookupLoading = false;
+            uiState.lookupCode = '';
+            if (parsed) {
+              pendingExternalFood = parsed;
+              showToast(`🌐 已從 Open Food Facts 找到：${parsed.name}`, 'success');
+              onBarcodeResolved(parsed);
+              return;
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('Open Food Facts 查詢失敗或逾時：', err);
+      }
+
+      uiState.lookupLoading = false;
+      uiState.lookupCode = '';
+
+      // Tier 3：查無條碼 → 自動切換至台灣八大營養標示實機 OCR 建檔
+      await stopRealCamera();
+      showToast(`查無條碼 ${code}，已為你開啟台灣八大營養標示 OCR 建檔`, 'info');
+      openOcrModal(code, uiState.selectedMealForAdd);
+    }
+
+    function parseOpenFoodFactsProduct(barcode, prod) {
+      const n = prod.nutriments || {};
+      const name = (prod.product_name_zh || prod.product_name || '').trim() || `條碼商品 (${barcode})`;
+      const brand = ((prod.brands || '').split(',')[0] || 'Open Food Facts').trim();
+
+      const kcalServing = toPosNum(n['energy-kcal_serving']) ?? kjToKcal(n['energy_serving']);
+      const kcal100g = toPosNum(n['energy-kcal_100g']) ?? kjToKcal(n['energy_100g']);
+      const hasServingMacros =
+        n.carbohydrates_serving != null || n.proteins_serving != null || n.fat_serving != null;
+      const useServing = kcalServing !== null && kcalServing > 0 && hasServingMacros;
+      const suf = useServing ? '_serving' : '_100g';
+
+      const carbs = round1(Number(n['carbohydrates' + suf]) || 0);
+      const protein = round1(Number(n['proteins' + suf]) || 0);
+      const fat = round1(Number(n['fat' + suf]) || 0);
+      const satFat = round1(Number(n['saturated-fat' + suf]) || 0);
+      const transFat = round1(Number(n['trans-fat' + suf]) || 0);
+      const sugar = round1(Number(n['sugars' + suf]) || 0);
+      const fiber = round1(Number(n['fiber' + suf]) || 0);
+      let sodiumMg = 0;
+      if (n['sodium' + suf] != null) sodiumMg = Math.round(Number(n['sodium' + suf]) * 1000);
+      else if (n['salt' + suf] != null) sodiumMg = Math.round(Number(n['salt' + suf]) * 400);
+
+      let calories = useServing ? kcalServing : kcal100g;
+      calories = (calories === null || calories <= 0)
+        ? Math.round(carbs * 4 + protein * 4 + fat * 9)
+        : Math.round(calories);
+
+      const servingSize = useServing
+        ? (prod.serving_size ? String(prod.serving_size) : prod.serving_quantity ? `${prod.serving_quantity}g` : '1 份')
+        : '100g (每100公克)';
+
+      return {
+        id: 'off_' + barcode,
+        barcode, name, brand, servingSize,
+        calories, carbs, protein, fat, satFat, transFat, sugar, fiber, sodium: sodiumMg,
+        imageUrl: prod.image_small_url || '',
+        sourceType: 'OFF',
+        isPer100gFallback: !useServing,
+        category: 'Open Food Facts',
+        storeReady: false
+      };
+    }
+
+    function toPosNum(v) {
+      if (v === null || v === undefined || v === '') return null;
+      const num = Number(v);
+      return Number.isFinite(num) && num >= 0 ? num : null;
+    }
+
+    function kjToKcal(kj) {
+      const n = toPosNum(kj);
+      return n !== null ? Math.round(n / 4.184) : null;
+    }
+
+    function onBarcodeResolved(food) {
+      if (uiState.continuousScan) {
+        cacheExternalFoodIfNeeded(food);
+        uiState.scanCart.push({ food, servings: 1 });
+        showToast(`✓ 已加入掃碼籃：${food.name}（共 ${uiState.scanCart.length} 項）`, 'success');
+        renderScanCartBarOnly();
+      } else {
+        stopRealCamera().then(() => {
+          openFoodDetailModal(food.id, uiState.selectedMealForAdd, null, food);
+        });
+      }
+    }
+
+    function cacheExternalFoodIfNeeded(food) {
+      if (!food || food.sourceType !== 'OFF') return;
+      const exists = appState.customFoods.some(f => f.barcode === food.barcode);
+      if (!exists) {
+        appState.customFoods.unshift({ ...food });
+        saveState();
+      }
+    }
+
+    /*************************************************************************
+     * 6. 核心新功能：Tesseract.js v5 瀏覽器端台灣八大營養標示實機 OCR
+     *************************************************************************/
+    const ocrState = {
+      mealKey: 'DINNER',
+      barcode: '',
+      name: '',
+      brand: '',
+      servingQty: 100,
+      servingUnit: 'g',
+      calories: 0,
+      protein: 0,
+      fat: 0,
+      satFat: 0,
+      transFat: 0,
+      carbs: 0,
+      sugar: 0,
+      fiber: 0,
+      sodium: 0,
+      // OCR 流程狀態
+      usePreprocess: true,
+      previewMode: 'processed', // processed | original
+      originalDataUrl: '',
+      processedDataUrl: '',
+      isRunning: false,
+      progressPct: 0,
+      statusText: '',
+      rawText: '',
+      showRawText: false,
+      ocrConfidence: null,
+      // 雙欄解析結果（每份 vs 每100公克/毫升）
+      selectedColumn: 'serving', // serving | per100
+      per100UnitLabel: '每100公克',
+      parsedColumns: null, // { serving: {...}, per100: {...}, hasPer100: boolean, fieldsParsed: Set }
+      parsedFieldKeys: [] // 用於顯示綠色「OCR 辨識」徽章
+    };
+
+    /** 取得或初始化單例 Tesseract Worker (chi_tra+eng)，後續辨識極速重用 */
+    async function getPersistentTesseractWorker(onProgress) {
+      ocrProgressHandler = onProgress;
+      if (tesseractWorker) return tesseractWorker;
+      if (tesseractWorkerPromise) return tesseractWorkerPromise;
+
+      if (typeof Tesseract === 'undefined') {
+        throw new Error('Tesseract.js OCR 函式庫尚未載入，請確認網路連線後重試。');
+      }
+
+      tesseractWorkerPromise = (async () => {
+        const worker = await Tesseract.createWorker('chi_tra+eng', 1, {
+          logger: (m) => {
+            if (ocrProgressHandler) ocrProgressHandler(m);
+          }
+        });
+        tesseractWorker = worker;
+        return worker;
+      })();
+
+      try {
+        return await tesseractWorkerPromise;
+      } catch (err) {
+        tesseractWorkerPromise = null;
+        throw err;
+      }
+    }
+
+    /** 將 Tesseract 英文狀態轉譯為友善繁體中文進度訊息 */
+    function translateTesseractStatus(m) {
+      const pct = Math.min(100, Math.max(0, Math.round((m.progress || 0) * 100)));
+      const st = String(m.status || '').toLowerCase();
+      if (st.includes('loading tesseract core')) return { pct: Math.max(5, pct), text: '載入瀏覽器 OCR 核心引擎中...' };
+      if (st.includes('initializing tesseract')) return { pct: Math.max(15, pct), text: '初始化文字辨識環境...' };
+      if (st.includes('loading language')) return { pct: Math.max(20, pct), text: '下載繁體中文 OCR 模型（首次約 5–15 秒，之後瀏覽器自動快取）...' };
+      if (st.includes('initializing api')) return { pct: Math.max(85, pct), text: '準備辨識台灣八大營養標示...' };
+      if (st.includes('recognizing text')) return { pct, text: `辨識營養標示文字中（${pct}%）...` };
+      return { pct, text: `處理中（${pct}%）...` };
+    }
+
+    /** Canvas 影像強化管線：縮放至 ~1200px、灰階、5%~95% 對比拉伸與柔化二值化 */
+    function preprocessImageForOCR(imgElement, enableEnhance = true) {
+      const targetWidth = Math.min(1200, Math.max(900, imgElement.naturalWidth || imgElement.width || 1000));
+      const srcW = imgElement.naturalWidth || imgElement.width || 1000;
+      const srcH = imgElement.naturalHeight || imgElement.height || 800;
+      const scale = targetWidth / srcW;
+      const outW = Math.round(srcW * scale);
+      const outH = Math.round(srcH * scale);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = outW;
+      canvas.height = outH;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, outW, outH);
+      ctx.drawImage(imgElement, 0, 0, outW, outH);
+
+      if (!enableEnhance) {
+        return canvas.toDataURL('image/png');
+      }
+
+      const imageData = ctx.getImageData(0, 0, outW, outH);
+      const data = imageData.data;
+      const totalPixels = outW * outH;
+      const gray = new Uint8Array(totalPixels);
+      const hist = new Uint32Array(256);
+
+      // Step 1: 轉灰階並統計亮度直方圖
+      for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+        const luma = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
+        gray[p] = luma;
+        hist[luma]++;
+      }
+
+      // Step 2: 計算 3% 與 95% 分位數進行對比拉伸（抵抗反光包裝）
+      let minL = 0, maxL = 255, acc = 0;
+      const lowCut = totalPixels * 0.03;
+      const highCut = totalPixels * 0.95;
+      for (let v = 0; v < 256; v++) {
+        acc += hist[v];
+        if (acc >= lowCut) { minL = v; break; }
+      }
+      acc = 0;
+      for (let v = 0; v < 256; v++) {
+        acc += hist[v];
+        if (acc >= highCut) { maxL = v; break; }
+      }
+      const range = Math.max(20, maxL - minL);
+
+      // Step 3: 對比拉伸 ＋ Otsu 軟化二值化（讓文字銳利、白底乾淨）
+      let sumAll = 0;
+      const stretchedHist = new Uint32Array(256);
+      for (let p = 0; p < totalPixels; p++) {
+        const s = Math.min(255, Math.max(0, Math.round(((gray[p] - minL) / range) * 255)));
+        gray[p] = s;
+        stretchedHist[s]++;
+        sumAll += s;
+      }
+
+      // Otsu 最佳閥值
+      let sumB = 0, wB = 0, maxVar = 0, threshold = 148;
+      for (let t = 0; t < 256; t++) {
+        wB += stretchedHist[t];
+        if (wB === 0) continue;
+        const wF = totalPixels - wB;
+        if (wF === 0) break;
+        sumB += t * stretchedHist[t];
+        const mB = sumB / wB;
+        const mF = (sumAll - sumB) / wF;
+        const between = wB * wF * (mB - mF) * (mB - mF);
+        if (between > maxVar) {
+          maxVar = between;
+          threshold = t;
+        }
+      }
+
+      // 輕微軟化過渡帶，避免細體筆畫斷裂
+      const softLow = Math.max(0, threshold - 22);
+      const softHigh = Math.min(255, threshold + 18);
+      const softSpan = Math.max(1, softHigh - softLow);
+
+      for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+        const g = gray[p];
+        let outVal;
+        if (g <= softLow) outVal = 0;
+        else if (g >= softHigh) outVal = 255;
+        else outVal = Math.round(((g - softLow) / softSpan) * 255);
+        data[i] = outVal;
+        data[i + 1] = outVal;
+        data[i + 2] = outVal;
+        data[i + 3] = 255;
+      }
+
+      ctx.putImageData(imageData, 0, 0);
+      return canvas.toDataURL('image/png');
+    }
+
+    /** 動態在 HTML5 Canvas 繪製高解析度台灣法定「八大營養標示」雙欄測試圖 */
+    function generateSyntheticTaiwanLabelDataURL() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1160;
+      canvas.height = 960;
+      const ctx = canvas.getContext('2d');
+
+      // 純白高對比底色
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // 外框
+      ctx.strokeStyle = '#111111';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(44, 44, 1072, 872);
+
+      // 標題：營養標示
+      ctx.fillStyle = '#000000';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 54px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
+      ctx.fillText('營養標示', 580, 118);
+
+      // 分隔線
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(44, 146);
+      ctx.lineTo(1116, 146);
+      ctx.stroke();
+
+      // 每一份量與本包裝含
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 38px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
+      ctx.fillText('每一份量 200 公克', 82, 204);
+      ctx.fillText('本包裝含 2 份', 82, 258);
+
+      // 粗分隔線
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(44, 286);
+      ctx.lineTo(1116, 286);
+      ctx.stroke();
+
+      // 欄位表頭（故意不畫緊鄰文字的垂直線，避免 OCR 誤認成 1）
+      ctx.font = 'bold 36px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('每份', 735, 342);
+      ctx.fillText('每100公克', 1075, 342);
+
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(44, 366);
+      ctx.lineTo(1116, 366);
+      ctx.stroke();
+
+      // 台灣法定八大營養素（精算 4C + 4P + 9F = 247.8 ≈ 248 kcal）
+      const rows = [
+        ['熱量', '248 大卡', '124 大卡', false],
+        ['蛋白質', '28.0 公克', '14.0 公克', false],
+        ['脂肪', '4.6 公克', '2.3 公克', false],
+        ['  飽和脂肪', '1.2 公克', '0.6 公克', true],
+        ['  反式脂肪', '0.0 公克', '0.0 公克', true],
+        ['碳水化合物', '23.6 公克', '11.8 公克', false],
+        ['  糖', '4.4 公克', '2.2 公克', true],
+        ['  膳食纖維', '3.0 公克', '1.5 公克', true],
+        ['鈉', '420 毫克', '210 毫克', false]
+      ];
+
+      let y = 422;
+      rows.forEach(([label, col1, col2, indent], idx) => {
+        ctx.font = indent
+          ? '500 35px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif'
+          : 'bold 37px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(label, indent ? 120 : 82, y);
+
+        ctx.font = 'bold 37px "Inter", "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(col1, 745, y);
+        ctx.fillText(col2, 1075, y);
+
+        if (idx < rows.length - 1) {
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = '#94a3b8';
+          ctx.beginPath();
+          ctx.moveTo(64, y + 16);
+          ctx.lineTo(1096, y + 16);
+          ctx.stroke();
+          ctx.strokeStyle = '#111111';
+        }
+        y += 58;
+      });
+
+      return canvas.toDataURL('image/png');
+    }
+
+    /**
+     * 台灣八大營養標示智慧正規化解析器（支援雙欄：每份 vs 每100公克/毫升）
+     */
+    function parseTaiwanNutritionOCR(rawText) {
+      // 1. 全形字元與常見 OCR 錯字正規化
+      let normalized = String(rawText || '')
+        .replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+        .replace(/[．。，,]/g, '.')
+        .replace(/[：:]/g, ' ')
+        .replace(/\r/g, '\n');
+
+      // 修正緊貼數字的 O/o -> 0、l/I/| -> 1，並修復小數點兩側空白（如 15 . 3 -> 15.3）
+      normalized = normalized
+        .replace(/(\d)[Oo](?=\d|\.|公|克|毫|大|k|g|m|\s|$)/g, '$10')
+        .replace(/(?<=^|\s|\.)[Oo](\d)/g, '0$1')
+        .replace(/(\d)[lI|](?=\d|\.)/g, '$11')
+        .replace(/(\d)\s*\.\s*(\d)/g, '$1.$2');
+
+      const lines = normalized.split('\n').map(l => l.trim()).filter(Boolean);
+      const compactAll = normalized.replace(/\s+/g, '');
+
+      // 2. 偵測每份量與每100單位（公克 / 毫升）
+      let servingQty = null;
+      let servingUnit = 'g';
+      const per100UnitLabel = /每\s*100\s*(?:毫升|ml|mL)/i.test(normalized) ? '每100毫升' : '每100公克';
+
+      const srvMatch = compactAll.match(/每[一1]?份量(\d+(?:\.\d+)?)(公克|克|毫升|ml|g|顆|包|瓶|份)?/i);
+      if (srvMatch) {
+        servingQty = round1(parseFloat(srvMatch[1]));
+        const u = (srvMatch[2] || '').toLowerCase();
+        if (u === '毫升' || u === 'ml') servingUnit = 'ml';
+        else if (u === '顆' || u === '包' || u === '瓶' || u === '份') servingUnit = '份';
+        else servingUnit = 'g';
+      }
+
+      // 3. 逐行匹配八大營養素並擷取「欄 1（每份）」與「欄 2（每100g/ml）」
+      const servingCol = {};
+      const per100Col = {};
+      const parsedKeys = new Set();
+
+      const rules = [
+        { key: 'satFat', regex: /飽\s*和\s*脂\s*肪|saturated/i },
+        { key: 'transFat', regex: /反\s*式\s*脂\s*肪|trans\s*fat/i },
+        { key: 'calories', regex: /熱\s*[量星呈里]|卡\s*路\s*里|calories|energy/i },
+        { key: 'protein', regex: /蛋\s*白\s*[質賀買貿]|protein/i },
+        { key: 'fat', regex: /脂\s*肪|total\s*fat|\bfat\b/i, exclude: /飽\s*和|反\s*式|單元|多元/i },
+        { key: 'carbs', regex: /碳\s*水\s*化\s*[合台舍]?\s*物|碳\s*水|carbohydrate/i },
+        { key: 'fiber', regex: /膳\s*食\s*纖\s*維|纖\s*維|fiber/i },
+        { key: 'sugar', regex: /(?:^|\s)糖|sugars?/i, exclude: /無糖|減糖|少糖|蔗糖素|代糖/i },
+        { key: 'sodium', regex: /[鈉納訥]|sodium/i }
+      ];
+
+      for (const line of lines) {
+        for (const rule of rules) {
+          if (parsedKeys.has(rule.key)) continue;
+          if (!rule.regex.test(line)) continue;
+          if (rule.exclude && rule.exclude.test(line)) continue;
+
+          // 取關鍵字後方的字串避免抓到行首編號
+          const m = line.match(rule.regex);
+          const tail = line.slice(m.index + m[0].length);
+
+          // 修復偶發整數內單空白（如 "4 2 0 毫克" -> 先抽數字，但保護兩欄數值）
+          const nums = extractNutrientNumbers(tail);
+          if (nums.length >= 1) {
+            servingCol[rule.key] = rule.key === 'calories' || rule.key === 'sodium'
+              ? Math.round(nums[0])
+              : round1(nums[0]);
+            if (nums.length >= 2) {
+              per100Col[rule.key] = rule.key === 'calories' || rule.key === 'sodium'
+                ? Math.round(nums[1])
+                : round1(nums[1]);
+            }
+            parsedKeys.add(rule.key);
+            break;
+          }
+        }
+      }
+
+      const hasPer100 = Object.keys(per100Col).length >= 2;
+
+      return {
+        servingQty,
+        servingUnit,
+        per100UnitLabel,
+        hasPer100,
+        serving: servingCol,
+        per100: per100Col,
+        parsedKeys: Array.from(parsedKeys)
+      };
+    }
+
+    /** 從單一營養素行的數值片段擷取最多兩欄數字（過濾明顯異常值與單位數字） */
+    function extractNutrientNumbers(str) {
+      // 優先匹配帶單位的數字組（如 248 大卡 124 大卡、28.0 公克 14.0 公克）
+      const withUnit = [];
+      const unitRegex = /(\d+(?:\.\d+)?)\s*(?:大卡|kcal|公克|克|g|毫克|mg)/gi;
+      let match;
+      while ((match = unitRegex.exec(str)) !== null) {
+        const val = parseFloat(match[1]);
+        if (Number.isFinite(val) && val <= 9999) withUnit.push(val);
+      }
+      if (withUnit.length >= 1) return withUnit.slice(0, 2);
+
+      // 備援：直接提取該行所有合理數字（排除 100 若為每100公克殘留）
+      const rawMatches = str.match(/\d+(?:\.\d+)?/g) || [];
+      return rawMatches
+        .map(v => parseFloat(v))
+        .filter(v => Number.isFinite(v) && v <= 9999)
+        .slice(0, 2);
+    }
+
+    /** 開啟台灣八大營養標示實機 OCR Modal */
+    async function openOcrModal(barcode = '', mealKey = null) {
+      await stopRealCamera();
+      ocrState.mealKey = mealKey || uiState.selectedMealForAdd || guessCurrentMealByTime();
+      ocrState.barcode = String(barcode || '').trim();
+      ocrState.name = barcode === '4719999888777' ? '超商舒肥雞胸高纖餐盒' : '';
+      ocrState.brand = barcode === '4719999888777' ? '7-11 / 全家' : '';
+      ocrState.servingQty = 100;
+      ocrState.servingUnit = 'g';
+      ocrState.calories = 0;
+      ocrState.protein = 0;
+      ocrState.fat = 0;
+      ocrState.satFat = 0;
+      ocrState.transFat = 0;
+      ocrState.carbs = 0;
+      ocrState.sugar = 0;
+      ocrState.fiber = 0;
+      ocrState.sodium = 0;
+      ocrState.originalDataUrl = '';
+      ocrState.processedDataUrl = '';
+      ocrState.isRunning = false;
+      ocrState.progressPct = 0;
+      ocrState.statusText = '';
+      ocrState.rawText = '';
+      ocrState.showRawText = false;
+      ocrState.ocrConfidence = null;
+      ocrState.selectedColumn = 'serving';
+      ocrState.per100UnitLabel = '每100公克';
+      ocrState.parsedColumns = null;
+      ocrState.parsedFieldKeys = [];
+
+      renderOcrModal();
+    }
+
+    /** 使用者從相機拍照或相簿選擇營養標示照片 */
+    function handleOcrFileUpload(inputEl) {
+      const file = inputEl?.files?.[0];
+      if (!file) return;
+      inputEl.value = '';
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const dataUrl = ev.target?.result;
+        if (typeof dataUrl === 'string') {
+          runRealOcrPipeline(dataUrl, false);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    /** 產生高解析台灣法定八大標示測試圖並直接執行真實 Tesseract.js OCR */
+    function runSyntheticTaiwanLabelOcrTest() {
+      const testDataUrl = generateSyntheticTaiwanLabelDataURL();
+      if (!ocrState.name) ocrState.name = '台灣超商高蛋白舒肥餐（OCR 實測）';
+      if (!ocrState.brand) ocrState.brand = '7-11 / 全家';
+      runRealOcrPipeline(testDataUrl, true);
+    }
+
+    /** 切換「影像強化」開關時即時重繪預覽圖 */
+    function toggleOcrPreprocess(checked) {
+      ocrState.usePreprocess = checked;
+      if (ocrState.originalDataUrl) {
+        const img = new Image();
+        img.onload = () => {
+          ocrState.processedDataUrl = preprocessImageForOCR(img, ocrState.usePreprocess);
+          renderOcrModal();
+        };
+        img.src = ocrState.originalDataUrl;
+      } else {
+        renderOcrModal();
+      }
+    }
+
+    /** 以目前設定（強化/原圖）重新執行一次 OCR */
+    function rerunOcrWithCurrentImage() {
+      if (!ocrState.originalDataUrl || ocrState.isRunning) return;
+      runRealOcrPipeline(ocrState.originalDataUrl, false);
+    }
+
+    /** 執行完整真實瀏覽器端 OCR：影像前處理 → Tesseract Worker → 台灣八大標示解析 */
+    async function runRealOcrPipeline(sourceDataUrl, isSynthetic = false) {
+      ocrState.originalDataUrl = sourceDataUrl;
+      ocrState.isRunning = true;
+      ocrState.progressPct = 5;
+      ocrState.statusText = '正在進行 Canvas 影像強化前處理...';
+      ocrState.rawText = '';
+      ocrState.ocrConfidence = null;
+      renderOcrModal();
+
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('圖片讀取失敗'));
+          el.src = sourceDataUrl;
+        });
+
+        ocrState.processedDataUrl = preprocessImageForOCR(img, ocrState.usePreprocess);
+        ocrState.previewMode = ocrState.usePreprocess ? 'processed' : 'original';
+        updateOcrProgressDOM(12, '啟動 Tesseract.js 繁體中文 OCR 引擎...');
+
+        const worker = await getPersistentTesseractWorker((m) => {
+          const info = translateTesseractStatus(m);
+          ocrState.progressPct = info.pct;
+          ocrState.statusText = info.text;
+          updateOcrProgressDOM(info.pct, info.text);
+        });
+
+        const imgToRecognize = ocrState.usePreprocess ? ocrState.processedDataUrl : ocrState.originalDataUrl;
+        const result = await worker.recognize(imgToRecognize);
+        const rawText = result?.data?.text || '';
+        const confidence = Math.round(result?.data?.confidence || 0);
+
+        ocrState.rawText = rawText;
+        ocrState.ocrConfidence = confidence;
+
+        const parsed = parseTaiwanNutritionOCR(rawText);
+        ocrState.parsedColumns = parsed;
+        ocrState.per100UnitLabel = parsed.per100UnitLabel;
+        ocrState.selectedColumn = 'serving';
+        ocrState.parsedFieldKeys = parsed.parsedKeys;
+
+        if (parsed.servingQty) {
+          ocrState.servingQty = parsed.servingQty;
+          ocrState.servingUnit = parsed.servingUnit;
+        }
+        applyOcrColumnValues('serving');
+
+        ocrState.isRunning = false;
+        ocrState.progressPct = 100;
+        ocrState.statusText = `✅ OCR 辨識完成！已自動填入 ${parsed.parsedKeys.length} 項營養欄位（信心度 ${confidence}%）`;
+        renderOcrModal();
+
+        if (parsed.parsedKeys.length >= 3) {
+          showToast(`✅ 成功辨識 ${parsed.parsedKeys.length} 項台灣營養標示欄位！`, 'success');
+        } else {
+          showToast('已辨識部分文字，建議檢查原始文字或切換影像強化再試一次', 'warn');
+        }
+      } catch (err) {
+        console.error('OCR Error:', err);
+        ocrState.isRunning = false;
+        ocrState.statusText = `❌ OCR 執行失敗：${err?.message || '請確認網路連線或稍後重試'}`;
+        renderOcrModal();
+        showToast('OCR 辨識失敗，你仍可直接手動輸入數值建檔', 'warn');
+      }
+    }
+
+    /** 局部更新 OCR 進度條，避免每秒重繪整個表單造成閃爍 */
+    function updateOcrProgressDOM(pct, text) {
+      const bar = document.getElementById('ocrProgressBar');
+      const label = document.getElementById('ocrStatusText');
+      const pctEl = document.getElementById('ocrProgressPct');
+      if (bar) bar.style.width = `${pct}%`;
+      if (label) label.textContent = text;
+      if (pctEl) pctEl.textContent = `${pct}%`;
+    }
+
+    /** 切換「每份」與「每100公克／毫升」欄位，無須重跑 OCR 立即套用 */
+    function switchOcrColumn(colMode) {
+      if (!ocrState.parsedColumns) return;
+      ocrState.selectedColumn = colMode;
+      applyOcrColumnValues(colMode);
+      renderOcrModal();
+      showToast(`已切換採用「${colMode === 'serving' ? '每份' : ocrState.per100UnitLabel}」數值`, 'info');
+    }
+
+    function applyOcrColumnValues(colMode) {
+      const parsed = ocrState.parsedColumns;
+      if (!parsed) return;
+      const src = (colMode === 'per100' && parsed.hasPer100) ? parsed.per100 : parsed.serving;
+      const fallback = parsed.serving;
+
+      const fields = ['calories', 'protein', 'fat', 'satFat', 'transFat', 'carbs', 'sugar', 'fiber', 'sodium'];
+      fields.forEach(k => {
+        if (src[k] !== undefined) ocrState[k] = src[k];
+        else if (fallback[k] !== undefined) ocrState[k] = fallback[k];
+      });
+
+      if (colMode === 'per100') {
+        ocrState.servingQty = 100;
+        ocrState.servingUnit = ocrState.per100UnitLabel.includes('毫升') ? 'ml' : 'g';
+      } else if (parsed.servingQty) {
+        ocrState.servingQty = parsed.servingQty;
+        ocrState.servingUnit = parsed.servingUnit;
+      }
+    }
+
+    /** 渲染台灣八大營養標示實機 OCR 建檔 Modal */
+    function renderOcrModal() {
+      const calcKcal = Math.round((Number(ocrState.carbs) || 0) * 4 + (Number(ocrState.protein) || 0) * 4 + (Number(ocrState.fat) || 0) * 9);
+      const enteredKcal = Number(ocrState.calories) || 0;
+      const errRatio = enteredKcal > 0 ? Math.abs(enteredKcal - calcKcal) / enteredKcal : 0;
+      const errPct = Math.round(errRatio * 100);
+      const showMismatchWarn = enteredKcal > 0 && errRatio > 0.15;
+      const showMatchOk = enteredKcal > 0 && errRatio <= 0.15;
+
+      const hasParsed = (key) => ocrState.parsedFieldKeys.includes(key);
+      const badgeHtml = (key) => hasParsed(key)
+        ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[9px] font-extrabold">OCR 辨識</span>`
+        : '';
+
+      const previewUrl = ocrState.previewMode === 'original' ? ocrState.originalDataUrl : (ocrState.processedDataUrl || ocrState.originalDataUrl);
+
+      openModalHTML(`
+        <div class="w-full h-full bg-slate-950 text-slate-100 flex flex-col animate-slide-up overflow-hidden">
+          <!-- 頂部控制列（含 iPhone safe-top） -->
+          <div class="safe-top px-4 pb-3 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+            <button onclick="closeModal()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 shrink-0">× 關閉</button>
+            <div class="text-center min-w-0">
+              <div class="text-sm font-extrabold text-white truncate">📸 台灣八大營養標示 OCR</div>
+              <div class="text-[10px] text-violet-300 font-semibold">Tesseract.js v5 瀏覽器端實機辨識</div>
+            </div>
+            <select onchange="ocrState.mealKey=this.value" aria-label="選擇加入餐別"
+              class="px-2 py-2 rounded-xl bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-100 shrink-0">
+              ${MEAL_SECTIONS.map(m => `<option class="bg-slate-900" value="${m.key}" ${m.key === ocrState.mealKey ? 'selected' : ''}>${m.icon} ${m.name}</option>`).join('')}
+            </select>
+          </div>
+
+          <!-- 捲動主體 -->
+          <div class="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3.5">
+
+            <!-- 1. 拍照／相簿／產生測試圖三大入口 -->
+            <div class="bg-slate-900 rounded-3xl p-3.5 border border-slate-800 space-y-2.5">
+              <div class="grid grid-cols-2 gap-2">
+                <label class="cursor-pointer py-2.5 px-3 rounded-2xl bg-violet-600 hover:bg-violet-500 text-white flex items-center justify-center gap-1.5 text-xs font-extrabold active:scale-[0.98] transition shadow-sm">
+                  <span>📷</span> 拍攝營養標示
+                  <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleOcrFileUpload(this)" />
+                </label>
+                <label class="cursor-pointer py-2.5 px-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 flex items-center justify-center gap-1.5 text-xs font-extrabold active:scale-[0.98] transition">
+                  <span>🖼️</span> 相簿選擇照片
+                  <input type="file" accept="image/*" class="hidden" onchange="handleOcrFileUpload(this)" />
+                </label>
+              </div>
+
+              <!-- 產生測試用台灣標示圖並執行真實 OCR -->
+              <button onclick="runSyntheticTaiwanLabelOcrTest()" ${ocrState.isRunning ? 'disabled' : ''}
+                class="w-full py-2.5 px-3 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-xs font-extrabold flex items-center justify-center gap-1.5 active:scale-[0.99] transition disabled:opacity-50">
+                <span>🧪</span> 產生測試用台灣標示圖並執行真實 OCR
+              </button>
+
+              <!-- 影像強化開關 -->
+              <div class="flex items-center justify-between pt-1">
+                <label class="flex items-center gap-2 cursor-pointer text-[11px] font-semibold text-slate-300">
+                  <input type="checkbox" ${ocrState.usePreprocess ? 'checked' : ''} onchange="toggleOcrPreprocess(this.checked)"
+                    class="w-4 h-4 rounded accent-emerald-500" />
+                  <span>影像強化（灰階＋高對比二值化，推薦）</span>
+                </label>
+                ${ocrState.originalDataUrl && !ocrState.isRunning ? `
+                  <button onclick="rerunOcrWithCurrentImage()" class="text-[11px] font-bold text-violet-300 hover:underline shrink-0">↻ 重跑辨識</button>
+                ` : ''}
+              </div>
+            </div>
+
+            <!-- 2. 即時 OCR 進度條與狀態列 -->
+            ${(ocrState.isRunning || ocrState.statusText) ? `
+              <div class="bg-slate-900 rounded-2xl p-3 border ${ocrState.isRunning ? 'border-violet-500/40' : 'border-slate-800'} space-y-2">
+                <div class="flex items-center justify-between text-[11px]">
+                  <span id="ocrStatusText" class="font-bold ${ocrState.isRunning ? 'text-violet-300' : 'text-emerald-300'}">${escapeHtml(ocrState.statusText)}</span>
+                  <span id="ocrProgressPct" class="font-mono font-extrabold text-slate-300 shrink-0 ml-2">${ocrState.progressPct}%</span>
+                </div>
+                <div class="h-2 w-full bg-slate-800 rounded-full overflow-hidden">
+                  <div id="ocrProgressBar" class="h-full rounded-full transition-all duration-300 ${ocrState.isRunning ? 'bg-gradient-to-r from-violet-500 to-fuchsia-500' : 'bg-emerald-500'}" style="width:${ocrState.progressPct}%"></div>
+                </div>
+              </div>` : ''}
+
+            <!-- 3. 影像預覽（可切換「處理後」與「原圖」） -->
+            ${previewUrl ? `
+              <div class="bg-slate-900 rounded-3xl p-3 border border-slate-800 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-bold text-slate-400">標示照片預覽</span>
+                  <div class="flex bg-slate-800 p-0.5 rounded-lg text-[10px] font-bold">
+                    <button onclick="ocrState.previewMode='processed'; renderOcrModal();" class="px-2 py-1 rounded-md ${ocrState.previewMode === 'processed' ? 'bg-slate-700 text-white' : 'text-slate-400'}">強化圖</button>
+                    <button onclick="ocrState.previewMode='original'; renderOcrModal();" class="px-2 py-1 rounded-md ${ocrState.previewMode === 'original' ? 'bg-slate-700 text-white' : 'text-slate-400'}">原圖</button>
+                  </div>
+                </div>
+                <div class="rounded-2xl overflow-hidden bg-white border border-slate-700 max-h-48 flex items-center justify-center">
+                  <img src="${previewUrl}" alt="營養標示預覽" class="w-full max-h-48 object-contain" />
+                </div>
+              </div>` : ''}
+
+            <!-- 4. 雙欄切換器：每份（預設）| 每100公克 / 毫升 -->
+            ${ocrState.parsedColumns ? `
+              <div class="bg-slate-900 rounded-2xl p-2.5 border border-slate-800 space-y-1.5">
+                <div class="flex items-center justify-between text-[11px]">
+                  <span class="font-bold text-slate-300">採用欄位（免重跑 OCR 即時切換）</span>
+                  ${ocrState.parsedColumns.hasPer100 ? '<span class="text-[10px] text-emerald-400 font-bold">✓ 偵測到雙欄標示</span>' : '<span class="text-[10px] text-slate-400">單欄模式</span>'}
+                </div>
+                <div class="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl">
+                  <button onclick="switchOcrColumn('serving')" class="py-1.5 rounded-lg text-xs font-extrabold transition ${ocrState.selectedColumn === 'serving' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'}">
+                    每份（預設）
+                  </button>
+                  <button onclick="switchOcrColumn('per100')" ${!ocrState.parsedColumns.hasPer100 ? 'disabled' : ''} class="py-1.5 rounded-lg text-xs font-extrabold transition disabled:opacity-35 ${ocrState.selectedColumn === 'per100' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'}">
+                    ${ocrState.per100UnitLabel}
+                  </button>
+                </div>
+              </div>` : ''}
+
+            <!-- 5. 即時三大營養素 × 熱量防呆檢核 (4C + 4P + 9F) -->
+            ${showMismatchWarn ? `
+              <div class="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs leading-relaxed">
+                <div class="font-extrabold text-amber-300">⚠️ 數值檢核提醒（誤差 ${errPct}%）</div>
+                <div class="mt-1">三大營養素換算為 <b>${calcKcal} kcal</b>，與熱量欄位（${enteredKcal} kcal）誤差 <b>${errPct}%</b>。請確認 OCR 是否漏掉小數點（如 15.3 讀成 153）或誤抓「每100g」欄位！</div>
+              </div>` : ''}
+            ${showMatchOk ? `
+              <div class="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-200 text-xs">
+                <b>✅ 熱量檢核通過：</b>三大營養素推算 ${calcKcal} kcal，與標示熱量 ${enteredKcal} kcal 誤差僅 ${errPct}%（≤ 15%）。
+              </div>` : ''}
+
+            <!-- 6. 可編輯台灣八大營養標示表單 -->
+            <div class="bg-slate-900 rounded-3xl p-4 border border-slate-800 space-y-3">
+              <div class="grid grid-cols-1 gap-2.5">
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-400 mb-1">商品名稱 *</label>
+                  <input type="text" value="${escapeHtml(ocrState.name)}" oninput="ocrState.name=this.value" placeholder="例如：7-11 蒜香舒肥嫩雞胸"
+                    class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400" />
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-400 mb-1">品牌／通路</label>
+                    <input type="text" value="${escapeHtml(ocrState.brand)}" oninput="ocrState.brand=this.value" placeholder="7-11 / 全家 / 義美"
+                      class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-white placeholder:text-slate-500" />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-400 mb-1">綁定條碼（選填）</label>
+                    <input type="text" inputmode="numeric" value="${escapeHtml(ocrState.barcode)}" oninput="ocrState.barcode=this.value" placeholder="471..."
+                      class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-mono font-bold text-emerald-300 placeholder:text-slate-500" />
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-400 mb-1">每一份量（數值）</label>
+                    <input type="number" step="0.1" value="${ocrState.servingQty}" onchange="ocrState.servingQty=Number(this.value)||100"
+                      class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-extrabold text-white" />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-400 mb-1">單位</label>
+                    <select onchange="ocrState.servingUnit=this.value" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-extrabold text-white">
+                      <option class="bg-slate-900" value="g" ${ocrState.servingUnit === 'g' ? 'selected' : ''}>公克 (g)</option>
+                      <option class="bg-slate-900" value="ml" ${ocrState.servingUnit === 'ml' ? 'selected' : ''}>毫升 (ml)</option>
+                      <option class="bg-slate-900" value="份" ${ocrState.servingUnit === '份' ? 'selected' : ''}>份 / 顆 / 包</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 八大營養素欄位網格 -->
+              <div class="pt-3 border-t border-slate-800 grid grid-cols-2 gap-2.5">
+                ${[
+                  { k: 'calories', l: '熱量 (kcal)', accent: 'text-white' },
+                  { k: 'protein', l: '蛋白質 (g)', accent: 'text-sky-300' },
+                  { k: 'fat', l: '總脂肪 (g)', accent: 'text-amber-300' },
+                  { k: 'satFat', l: '飽和脂肪 (g)', accent: 'text-slate-300' },
+                  { k: 'transFat', l: '反式脂肪 (g)', accent: 'text-slate-300' },
+                  { k: 'carbs', l: '碳水化合物 (g)', accent: 'text-rose-300' },
+                  { k: 'sugar', l: '糖 (g)', accent: 'text-slate-300' },
+                  { k: 'fiber', l: '膳食纖維 (g)', accent: 'text-emerald-300' },
+                  { k: 'sodium', l: '鈉 (mg)', accent: 'text-slate-300' }
+                ].map(f => `
+                  <div>
+                    <div class="flex items-center justify-between mb-1">
+                      <label class="text-[10px] font-bold text-slate-400">${f.l}</label>
+                      ${badgeHtml(f.k)}
+                    </div>
+                    <input type="number" step="0.1" value="${ocrState[f.k]}"
+                      onchange="ocrState['${f.k}']=Number(this.value)||0; renderOcrModal();"
+                      class="w-full px-2.5 py-2 rounded-xl bg-slate-800 border ${hasParsed(f.k) ? 'border-emerald-500/45' : 'border-slate-700'} text-xs font-extrabold ${f.accent} focus:outline-none focus:border-emerald-400" />
+                  </div>`).join('')}
+              </div>
+            </div>
+
+            <!-- 7. 可展開：原始 OCR 辨識文字檢視器 -->
+            ${ocrState.rawText ? `
+              <div class="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
+                <button onclick="ocrState.showRawText=!ocrState.showRawText; renderOcrModal();" class="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-bold text-slate-300 hover:bg-slate-800/70">
+                  <span>📄 查看原始 OCR 辨識文字（除錯／核對用）</span>
+                  <span>${ocrState.showRawText ? '▲' : '▼'}</span>
+                </button>
+                ${ocrState.showRawText ? `
+                  <pre class="px-3.5 pb-3.5 pt-1 text-[11px] font-mono text-slate-300 whitespace-pre-wrap break-all border-t border-slate-800 bg-slate-950/60">${escapeHtml(ocrState.rawText)}</pre>
+                ` : ''}
+              </div>` : ''}
+          </div>
+
+          <!-- 底部儲存按鈕 -->
+          <div class="p-4 safe-bottom bg-slate-900 border-t border-slate-800 shrink-0">
+            <button onclick="saveOcrFoodAndLog()" class="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold shadow-lg active:scale-[0.99] transition">
+              儲存至我的食物庫並加入日誌 ✓
+            </button>
+          </div>
+        </div>
+      `);
+    }
+
+    function saveOcrFoodAndLog() {
+      const name = String(ocrState.name || '').trim();
+      if (!name) {
+        showToast('請先填寫商品名稱', 'warn');
+        return;
+      }
+      const barcode = String(ocrState.barcode || '').trim();
+      const unitLabel = ocrState.servingUnit === 'g' ? 'g' : ocrState.servingUnit === 'ml' ? 'ml' : '份';
+      const servingSize = `1 份 (${ocrState.servingQty}${unitLabel})`;
+
+      const newFood = {
+        id: 'ocr_' + Date.now(),
+        barcode,
+        name,
+        brand: String(ocrState.brand || '').trim() || '我的自建',
+        servingSize,
+        calories: Math.round(Number(ocrState.calories) || 0),
+        carbs: round1(ocrState.carbs),
+        protein: round1(ocrState.protein),
+        fat: round1(ocrState.fat),
+        satFat: round1(ocrState.satFat),
+        transFat: round1(ocrState.transFat),
+        sugar: round1(ocrState.sugar),
+        fiber: round1(ocrState.fiber),
+        sodium: Math.round(Number(ocrState.sodium) || 0),
+        sourceType: ocrState.parsedFieldKeys.length > 0 ? 'OCR' : 'USER_CUSTOM',
+        category: 'OCR 自建',
+        storeReady: false
+      };
+
+      // 若有條碼則覆蓋同條碼舊自建資料
+      if (barcode) {
+        appState.customFoods = [newFood, ...appState.customFoods.filter(f => f.barcode !== barcode)];
+      } else {
+        appState.customFoods = [newFood, ...appState.customFoods];
+      }
+
+      addFoodLogInternal(newFood.id, ocrState.mealKey, 1);
+      saveState();
+      closeModal();
+      renderApp();
+      showToast(`✅ 已儲存「${newFood.name}」並加入日誌！${barcode ? '日後掃碼秒讀' : ''}`, 'success');
+    }
+
+    /*************************************************************************
+     * 7. 導覽切換與四個主分頁渲染
+     *************************************************************************/
+    function switchTab(tab, openSpec = false) {
+      uiState.activeTab = tab;
+      uiState.swapMode = false;
+      uiState.swapSourceIndex = null;
+      if (tab === 'settings' && openSpec) uiState.showDevSpec = true;
+      renderApp();
+      const scroller = document.getElementById('appScrollContainer');
+      if (scroller) scroller.scrollTop = openSpec ? 520 : 0;
+    }
+
+    function renderApp() {
+      const dayType = getTodayDayType();
+      const theme = DAY_THEMES[dayType];
+
+      const fab = document.getElementById('fabButton');
+      if (fab) fab.style.backgroundColor = theme.color;
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.style.color = btn.dataset.nav === uiState.activeTab ? theme.color : '#64748b';
+      });
+
+      const container = document.getElementById('tabContent');
+      if (!container) return;
+
+      if (uiState.activeTab === 'dashboard') container.innerHTML = renderDashboardHTML();
+      else if (uiState.activeTab === 'diary') container.innerHTML = renderDiaryHTML();
+      else if (uiState.activeTab === 'cycle') container.innerHTML = renderCycleHTML();
+      else if (uiState.activeTab === 'settings') container.innerHTML = renderSettingsHTML();
+    }
+
+    /*************************************************************************
+     * 8. Tab 1：今日儀表板 (Dashboard)
+     *************************************************************************/
+    function renderDashboardHTML() {
+      const dayType = getTodayDayType();
+      const theme = DAY_THEMES[dayType];
+      const targets = calculateDayTargets(dayType);
+      const totals = calculateDailyTotals();
+      const remainingKcal = targets.calories - totals.calories + appState.exerciseKcal;
+      const effectiveTarget = targets.calories + appState.exerciseKcal;
+      const kcalPct = Math.min(100, Math.max(0, Math.round((totals.calories / Math.max(1, effectiveTarget)) * 100)));
+
+      const radius = 44;
+      const circumference = 2 * Math.PI * radius;
+      const dashOffset = circumference * (1 - kcalPct / 100);
+
+      // 碳循環防呆警示
+      let alertHTML = '';
+      if (dayType === 'HIGH' && totals.fat > targets.fat) {
+        alertHTML = `
+          <div class="rounded-2xl bg-rose-500/15 border border-rose-500/40 p-3.5 flex gap-3 items-start">
+            <div class="w-8 h-8 rounded-xl bg-rose-500/20 text-rose-300 flex items-center justify-center shrink-0">⚠️</div>
+            <div class="text-xs leading-relaxed">
+              <div class="font-extrabold text-rose-300">高碳日油脂偏高，易與胰島素協同囤脂</div>
+              <div class="text-rose-200/85 mt-0.5">今日脂肪已達 <b>${totals.fat}g</b>（上限 ${targets.fat}g）。下一餐請改選雞胸肉、蛋白或無糖豆漿控油。</div>
+            </div>
+          </div>`;
+      } else if (dayType === 'LOW' && totals.carbs > targets.carbs) {
+        alertHTML = `
+          <div class="rounded-2xl bg-amber-500/15 border border-amber-500/40 p-3.5 flex gap-3 items-start">
+            <div class="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-300 flex items-center justify-center shrink-0">⚠️</div>
+            <div class="text-xs leading-relaxed">
+              <div class="font-extrabold text-amber-300">低碳日碳水已超出目標配額</div>
+              <div class="text-amber-200/85 mt-0.5">今日碳水已攝取 <b>${totals.carbs}g</b>（上限 ${targets.carbs}g）。後續餐點以原型蛋白與深綠蔬菜穩糖為主。</div>
+            </div>
+          </div>`;
+      } else {
+        alertHTML = `
+          <div class="rounded-2xl bg-slate-900 border border-slate-800 p-3.5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-xl ${theme.softBg} flex items-center justify-center text-sm shrink-0">🥢</div>
+              <div class="text-xs text-slate-300 leading-snug">
+                <span class="font-extrabold text-white">進食順序：</span>水 → 肉 → 菜 → 飯，平穩血糖不囤脂。
+              </div>
+            </div>
+            <button onclick="openOcrModal('', guessCurrentMealByTime())" class="px-2.5 py-1 rounded-xl bg-violet-500/20 border border-violet-500/35 text-violet-300 text-[11px] font-bold shrink-0">
+              📸 OCR
+            </button>
+          </div>`;
+      }
+
+      // 飲水目標：weight * 35 ml
+      const waterTarget = Math.round((Number(appState.profile.weightKg) || 52) * 35);
+      const waterPct = Math.min(100, Math.round((appState.waterMl / Math.max(1, waterTarget)) * 100));
+
+      return `
+        <!-- 頂部碳循環色塊橫幅 -->
+        <div class="bg-gradient-to-br ${theme.bgGradient} text-white px-5 safe-top pb-6 rounded-b-[32px] shadow-xl">
+          <div class="flex items-center justify-between mb-2.5">
+            <div>
+              <div class="text-[11px] font-semibold text-white/80 tracking-wide">碳循日記 CarbLoop v3.0 • ${WEEK_DAYS[appState.todayIndex]}</div>
+              <h1 class="text-lg font-extrabold tracking-tight mt-0.5 flex items-center gap-1.5">
+                <span>${theme.emoji}</span> 今日：${theme.label}
+              </h1>
+            </div>
+            <button onclick="switchTab('cycle'); toggleSwapMode();" class="px-3 py-1.5 rounded-xl bg-black/20 hover:bg-black/30 backdrop-blur-md text-xs font-bold transition active:scale-95">
+              ⇄ 換日
+            </button>
+          </div>
+          <p class="text-xs text-white/90 mb-3.5">${theme.advice}</p>
+
+          <!-- 一鍵切換高／中／低碳日 -->
+          <div class="bg-black/20 backdrop-blur-md p-1 rounded-2xl grid grid-cols-3 gap-1">
+            ${['HIGH', 'MEDIUM', 'LOW'].map(type => {
+              const t = DAY_THEMES[type];
+              const active = type === dayType;
+              return `
+                <button onclick="setTodayDayType('${type}')" class="py-1.5 rounded-xl text-xs font-extrabold transition-all ${active ? 'bg-slate-950 text-white shadow-sm' : 'text-white/85 hover:bg-white/10'}">
+                  ${t.emoji} ${t.label}
+                </button>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="px-4 -mt-3 space-y-3.5">
+          <!-- MyFitnessPal 熱量圓環方程式卡 -->
+          <div class="bg-slate-900 rounded-3xl p-4 border border-slate-800 shadow-lg">
+            <div class="flex items-center justify-between mb-3">
+              <span class="text-xs font-extrabold text-slate-400">剩餘 = 目標 - 飲食 + 運動</span>
+              <button onclick="openExerciseModal()" class="text-xs font-bold px-2.5 py-1 rounded-full bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 transition">
+                🔥 運動 +${appState.exerciseKcal}
+              </button>
+            </div>
+
+            <div class="flex items-center gap-4">
+              <div class="relative w-28 h-28 shrink-0 flex items-center justify-center">
+                <svg class="w-28 h-28 -rotate-90" viewBox="0 0 100 100">
+                  <circle cx="50" cy="50" r="${radius}" fill="none" stroke="#1e293b" stroke-width="9"></circle>
+                  <circle cx="50" cy="50" r="${radius}" fill="none" stroke="${remainingKcal < 0 ? '#f43f5e' : theme.color}" stroke-width="9" stroke-linecap="round"
+                    stroke-dasharray="${circumference}" stroke-dashoffset="${dashOffset}" class="ring-circle"></circle>
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+                  <span class="text-xl font-extrabold tracking-tight ${remainingKcal < 0 ? 'text-rose-400' : 'text-white'}">${Math.abs(remainingKcal)}</span>
+                  <span class="text-[10px] font-bold ${remainingKcal < 0 ? 'text-rose-400' : 'text-slate-400'}">${remainingKcal < 0 ? '超出 kcal' : '剩餘 kcal'}</span>
+                </div>
+              </div>
+
+              <div class="flex-1 space-y-2 text-xs">
+                <div class="flex justify-between"><span class="text-slate-400">基準目標</span><span class="font-extrabold text-slate-100">${targets.calories}</span></div>
+                <div class="flex justify-between"><span class="text-slate-400">飲食攝取</span><span class="font-extrabold text-slate-100">- ${totals.calories}</span></div>
+                <div class="flex justify-between"><span class="text-slate-400">運動消耗</span><span class="font-extrabold text-sky-400">+ ${appState.exerciseKcal}</span></div>
+                <div class="pt-1.5 border-t border-slate-800 flex justify-between text-[11px] text-slate-400">
+                  <span>達成率</span><span class="font-extrabold text-slate-200">${kcalPct}%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          ${alertHTML}
+
+          <!-- 三大營養素水平進度條 -->
+          <div class="bg-slate-900 rounded-3xl p-4 border border-slate-800 space-y-3.5">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-extrabold text-white">三大營養素配額</h2>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${theme.badge}">${theme.label}動態目標</span>
+            </div>
+            ${renderMacroBarHTML('碳水化合物', totals.carbs, targets.carbs, theme.color, `× ${appState.profile.carbMult[dayType]} g/kg`)}
+            ${renderMacroBarHTML('蛋白質', totals.protein, targets.protein, '#38bdf8', `固定守肌 × ${appState.profile.proteinMult} g/kg`)}
+            ${renderMacroBarHTML('脂肪', totals.fat, targets.fat, '#f59e0b', `熱量佔比 ${targets.fatPct}%`)}
+          </div>
+
+          <!-- 剩餘額度超商配餐 -->
+          <button onclick="openSmartRecommendModal()" class="w-full text-left bg-gradient-to-r from-emerald-600/25 via-teal-600/20 to-slate-900 border border-emerald-500/35 text-white rounded-3xl p-4 flex items-center justify-between gap-3 active:scale-[0.99] transition">
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-2xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-xl shrink-0">✨</div>
+              <div>
+                <div class="text-sm font-extrabold flex items-center gap-1.5">
+                  剩餘額度超商配餐
+                  <span class="px-1.5 py-0.5 text-[10px] rounded-md bg-emerald-500/25 text-emerald-300 font-bold">7-11／全家</span>
+                </div>
+                <div class="text-xs text-slate-300 mt-0.5">
+                  還缺蛋白 ${Math.max(0, round1(targets.protein - totals.protein))}g、碳水 ${Math.max(0, round1(targets.carbs - totals.carbs))}g → 一鍵精算
+                </div>
+              </div>
+            </div>
+            <svg class="w-5 h-5 text-emerald-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+          </button>
+
+          <!-- 飲水追蹤器（weight * 35 ml） -->
+          <div class="bg-slate-900 rounded-3xl p-4 border border-slate-800">
+            <div class="flex items-center justify-between mb-2">
+              <div class="flex items-center gap-2">
+                <span class="text-lg">💧</span>
+                <div>
+                  <div class="text-sm font-extrabold text-white">飲水追蹤</div>
+                  <div class="text-[11px] text-slate-400">目標：${appState.profile.weightKg}kg × 35ml = ${waterTarget}ml</div>
+                </div>
+              </div>
+              <div class="text-right">
+                <span class="text-base font-extrabold text-cyan-400">${appState.waterMl}</span>
+                <span class="text-xs text-slate-400 font-semibold"> / ${waterTarget} ml</span>
+              </div>
+            </div>
+            <div class="h-2.5 w-full bg-slate-800 rounded-full overflow-hidden mb-3">
+              <div class="h-full bg-gradient-to-r from-cyan-400 to-sky-500 rounded-full transition-all duration-500" style="width:${waterPct}%"></div>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <button onclick="addWater(250)" class="py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs font-extrabold active:scale-95 transition">+250ml</button>
+              <button onclick="addWater(500)" class="py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold active:scale-95 transition">+500ml</button>
+              <button onclick="resetWater()" class="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold active:scale-95 transition">歸零</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMacroBarHTML(label, consumed, target, color, sublabel) {
+      const pct = Math.min(100, Math.round((consumed / Math.max(1, target)) * 100));
+      const diff = round1(target - consumed);
+      const isOver = diff < 0;
+      return `
+        <div>
+          <div class="flex items-baseline justify-between mb-1">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-bold text-slate-200">${label}</span>
+              <span class="text-[10px] text-slate-500">${sublabel}</span>
+            </div>
+            <div class="text-xs">
+              <span class="font-extrabold ${isOver ? 'text-rose-400' : 'text-white'}">${consumed}</span>
+              <span class="text-slate-500"> / ${target}g</span>
+              <span class="ml-1 text-[11px] font-bold ${isOver ? 'text-rose-400' : 'text-slate-400'}">
+                (${isOver ? '超 ' + Math.abs(diff) + 'g' : '剩 ' + diff + 'g'})
+              </span>
+            </div>
+          </div>
+          <div class="h-2.5 w-full bg-slate-800 rounded-full overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-500" style="width:${pct}%; background-color:${isOver ? '#f43f5e' : color};"></div>
+          </div>
+        </div>`;
+    }
+
+    /*************************************************************************
+     * 9. Tab 2：飲食日誌 (MyFitnessPal 風格分餐紀錄)
+     *************************************************************************/
+    function renderDiaryHTML() {
+      const dayType = getTodayDayType();
+      const theme = DAY_THEMES[dayType];
+      const targets = calculateDayTargets(dayType);
+      const totals = calculateDailyTotals();
+      const remKcal = targets.calories - totals.calories + appState.exerciseKcal;
+
+      return `
+        <div class="sticky top-0 z-10 bg-slate-950/95 backdrop-blur-md border-b border-slate-800 px-4 safe-top pb-3">
+          <div class="flex items-center justify-between mb-2.5">
+            <div>
+              <h1 class="text-lg font-extrabold text-white">飲食日誌</h1>
+              <div class="text-xs text-slate-400 flex items-center gap-1.5">
+                <span class="font-bold ${theme.text}">${theme.emoji} 今日${theme.label}</span>
+                <span>•</span>
+                <span>已記 ${appState.logs.length} 項</span>
+              </div>
+            </div>
+            <button onclick="openOcrModal('', guessCurrentMealByTime())" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-extrabold shadow-sm active:scale-95 transition">
+              📸 拍標示 OCR
+            </button>
+          </div>
+
+          <div class="grid grid-cols-4 gap-1.5 bg-slate-900 p-2 rounded-2xl border border-slate-800 text-center">
+            <div><div class="text-[10px] text-slate-400 font-semibold">剩餘熱量</div><div class="text-xs font-extrabold ${remKcal < 0 ? 'text-rose-400' : 'text-white'}">${remKcal}</div></div>
+            <div><div class="text-[10px] text-slate-400 font-semibold">碳水 (g)</div><div class="text-xs font-extrabold ${totals.carbs > targets.carbs ? 'text-rose-400' : 'text-slate-200'}">${totals.carbs}/${targets.carbs}</div></div>
+            <div><div class="text-[10px] text-slate-400 font-semibold">蛋白 (g)</div><div class="text-xs font-extrabold text-sky-400">${totals.protein}/${targets.protein}</div></div>
+            <div><div class="text-[10px] text-slate-400 font-semibold">脂肪 (g)</div><div class="text-xs font-extrabold ${totals.fat > targets.fat ? 'text-rose-400' : 'text-amber-400'}">${totals.fat}/${targets.fat}</div></div>
+          </div>
+        </div>
+
+        <div class="p-4 space-y-3.5">
+          ${MEAL_SECTIONS.map(sec => {
+            const items = appState.logs.filter(l => l.meal === sec.key);
+            const sub = calculateMealSubtotal(sec.key);
+            const workoutHighlight = sec.key === 'WORKOUT' && dayType === 'HIGH';
+
+            return `
+              <div class="bg-slate-900 rounded-3xl border ${workoutHighlight ? 'border-rose-500/40' : 'border-slate-800'} overflow-hidden">
+                <div class="px-4 py-3 flex items-center justify-between border-b border-slate-800/80 ${workoutHighlight ? 'bg-rose-500/10' : ''}">
+                  <div class="flex items-center gap-2">
+                    <span class="text-lg">${sec.icon}</span>
+                    <div>
+                      <div class="text-sm font-extrabold text-white flex items-center gap-1.5">
+                        ${sec.name}
+                        ${workoutHighlight ? '<span class="px-1.5 py-0.5 text-[10px] rounded-md bg-rose-500/20 text-rose-300 font-bold">高碳重點</span>' : ''}
+                      </div>
+                      <div class="text-[11px] text-slate-400">
+                        ${items.length > 0 ? `碳 ${sub.carbs}g • 蛋 ${sub.protein}g • 脂 ${sub.fat}g` : sec.desc}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="text-right">
+                    <div class="text-sm font-extrabold text-white">${sub.calories}</div>
+                    <div class="text-[10px] text-slate-500 font-semibold">kcal</div>
+                  </div>
+                </div>
+
+                ${items.length > 0 ? `
+                  <div class="divide-y divide-slate-800/70">
+                    ${items.map(log => {
+                      const food = getFoodById(log.foodId);
+                      if (!food) return '';
+                      const s = log.servings;
+                      const badge = getSourceBadge(food);
+                      return `
+                        <div class="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-800/50 transition">
+                          <div onclick="openFoodDetailModal('${food.id}', '${sec.key}', '${log.id}')" class="flex-1 min-w-0 cursor-pointer">
+                            <div class="flex items-center gap-1.5">
+                              <span class="text-xs font-extrabold text-slate-100 truncate">${escapeHtml(food.name)}</span>
+                              <span class="px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${badge.cls}">${badge.short}</span>
+                            </div>
+                            <div class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(food.brand)} • ${s} 份 (${escapeHtml(food.servingSize)})</div>
+                            <div class="flex items-center gap-1.5 mt-1 text-[10px] font-semibold">
+                              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">碳 ${round1(food.carbs * s)}g</span>
+                              <span class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300">蛋 ${round1(food.protein * s)}g</span>
+                              <span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300">脂 ${round1(food.fat * s)}g</span>
+                            </div>
+                          </div>
+                          <div class="flex items-center gap-2 shrink-0">
+                            <span class="text-xs font-extrabold text-white">${Math.round(food.calories * s)}</span>
+                            <button onclick="deleteLogItem('${log.id}')" aria-label="刪除此紀錄" class="w-7 h-7 rounded-xl bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 flex items-center justify-center transition">✕</button>
+                          </div>
+                        </div>`;
+                    }).join('')}
+                  </div>` : ''}
+
+                <!-- 餐別操作列 -->
+                <div class="px-3 py-2 bg-slate-950/50 flex flex-wrap items-center justify-between gap-1.5">
+                  <div class="flex items-center gap-1.5">
+                    <button onclick="openAddFoodModal('${sec.key}', 'all')" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-100 active:scale-95 transition">+ 新增食物</button>
+                    <button onclick="openScannerModal('${sec.key}')" class="px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-extrabold flex items-center gap-1 active:scale-95 transition">
+                      [||||] 掃碼
+                    </button>
+                  </div>
+                  <div class="flex items-center gap-1">
+                    <button onclick="copyYesterdayMeal('${sec.key}')" class="px-2 py-1.5 rounded-xl text-[11px] font-bold text-slate-400 hover:text-white hover:bg-slate-800 transition">複製昨日此餐</button>
+                    <button onclick="openSaveComboModal('${sec.key}')" class="px-2 py-1.5 rounded-xl text-[11px] font-bold ${theme.text} hover:bg-slate-800 transition">存為套餐</button>
+                  </div>
+                </div>
+              </div>`;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    /*************************************************************************
+     * 10. Tab 3：碳循環週期排程 (Cycle Plan)
+     *************************************************************************/
+    function renderCycleHTML() {
+      let sumKcal = 0, sumC = 0, sumP = 0, sumF = 0;
+      const counts = { HIGH: 0, MEDIUM: 0, LOW: 0 };
+      appState.weeklyPlan.forEach(type => {
+        counts[type]++;
+        const t = calculateDayTargets(type);
+        sumKcal += t.calories; sumC += t.carbs; sumP += t.protein; sumF += t.fat;
+      });
+
+      return `
+        <div class="px-4 safe-top pb-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h1 class="text-xl font-extrabold text-white">碳循環週期排程</h1>
+              <p class="text-xs text-slate-400 mt-0.5">點擊切換高／中／低碳日，或互換聚餐日期</p>
+            </div>
+            <button onclick="toggleSwapMode()" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${uiState.swapMode ? 'bg-indigo-500 text-white' : 'bg-slate-900 border border-slate-700 text-slate-200'}">
+              ${uiState.swapMode ? '✓ 完成互換' : '⇄ 日期互換'}
+            </button>
+          </div>
+
+          ${uiState.swapMode ? `
+            <div class="rounded-2xl bg-indigo-500/15 border border-indigo-500/40 p-3 text-xs text-indigo-200">
+              ${uiState.swapSourceIndex === null ? '⇄ 請先點選<b>第一個日期</b>' : `已選 <b>${WEEK_DAYS[uiState.swapSourceIndex]}</b>，請再點選要互換的<b>目標日期</b>`}
+            </div>` : ''}
+
+          <div class="bg-slate-900 rounded-3xl p-4 border border-slate-800 space-y-2.5">
+            ${WEEK_DAYS.map((dayName, idx) => {
+              const type = appState.weeklyPlan[idx];
+              const theme = DAY_THEMES[type];
+              const targets = calculateDayTargets(type);
+              const isToday = idx === appState.todayIndex;
+              const isSwapSelected = uiState.swapMode && uiState.swapSourceIndex === idx;
+              return `
+                <div onclick="handleCycleDayClick(${idx})" class="cursor-pointer rounded-2xl p-3 border transition flex items-center justify-between gap-2 active:scale-[0.99]
+                  ${isSwapSelected ? 'border-indigo-400 ring-2 ring-indigo-500/30 bg-indigo-500/15' : isToday ? theme.softBorder + ' ' + theme.softBg : 'border-slate-800 bg-slate-950/60'}">
+                  <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl flex flex-col items-center justify-center font-extrabold text-xs shrink-0 ${isToday ? 'bg-white text-slate-950' : 'bg-slate-800 text-slate-200 border border-slate-700'}">
+                      <span>${dayName}</span>
+                      ${isToday ? '<span class="text-[9px] text-emerald-700">今日</span>' : ''}
+                    </div>
+                    <div>
+                      <div class="flex items-center gap-1.5">
+                        <span class="px-2 py-0.5 rounded-lg text-[11px] font-extrabold ${theme.badge}">${theme.emoji} ${theme.label}</span>
+                        <span class="text-xs font-bold text-white">${targets.calories} kcal</span>
+                      </div>
+                      <div class="text-[11px] text-slate-400 mt-1">碳 ${targets.carbs}g • 蛋 ${targets.protein}g • 脂 ${targets.fat}g</div>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    ${!isToday && !uiState.swapMode ? `<button onclick="event.stopPropagation(); setTodayIndex(${idx})" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-800 border border-slate-700 text-slate-300">設為今日</button>` : ''}
+                    <span class="text-xs font-bold text-slate-500">${uiState.swapMode ? '選取' : '↻'}</span>
+                  </div>
+                </div>`;
+            }).join('')}
+          </div>
+
+          <!-- 一鍵套用模板 -->
+          <div class="bg-slate-900 rounded-3xl p-4 border border-slate-800">
+            <h2 class="text-sm font-extrabold text-white mb-3">一鍵套用週期模板</h2>
+            <div class="space-y-2">
+              ${CYCLE_TEMPLATES.map(tpl => `
+                <button onclick="applyCycleTemplate('${tpl.id}')" class="w-full text-left p-3 rounded-2xl border border-slate-800 hover:border-slate-600 bg-slate-950/60 transition flex items-center justify-between gap-2">
+                  <div>
+                    <div class="text-xs font-extrabold text-white">${tpl.name}</div>
+                    <div class="text-[11px] text-slate-400 mt-0.5">${tpl.subtitle}</div>
+                  </div>
+                  <div class="flex items-center gap-1">
+                    ${tpl.plan.map(t => `<span class="w-2.5 h-2.5 rounded-full" style="background:${DAY_THEMES[t].color}"></span>`).join('')}
+                  </div>
+                </button>`).join('')}
+            </div>
+          </div>
+
+          <!-- 每週平均 -->
+          <div class="bg-gradient-to-br from-slate-900 to-slate-800 border border-slate-700 text-white rounded-3xl p-4">
+            <div class="flex justify-between text-xs font-bold text-slate-300 mb-3">
+              <span>本週日均營養配額</span>
+              <span>🔴${counts.HIGH}高 🟡${counts.MEDIUM}中 🟢${counts.LOW}低</span>
+            </div>
+            <div class="grid grid-cols-4 gap-2 text-center">
+              <div class="bg-slate-950/60 rounded-2xl py-2.5"><div class="text-[10px] text-slate-400">日均熱量</div><div class="text-sm font-extrabold mt-0.5">${Math.round(sumKcal / 7)}</div></div>
+              <div class="bg-slate-950/60 rounded-2xl py-2.5"><div class="text-[10px] text-slate-400">日均碳水</div><div class="text-sm font-extrabold mt-0.5 text-rose-400">${Math.round(sumC / 7)}g</div></div>
+              <div class="bg-slate-950/60 rounded-2xl py-2.5"><div class="text-[10px] text-slate-400">日均蛋白</div><div class="text-sm font-extrabold mt-0.5 text-sky-400">${Math.round(sumP / 7)}g</div></div>
+              <div class="bg-slate-950/60 rounded-2xl py-2.5"><div class="text-[10px] text-slate-400">日均脂肪</div><div class="text-sm font-extrabold mt-0.5 text-amber-400">${Math.round(sumF / 7)}g</div></div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    /*************************************************************************
+     * 11. Tab 4：公式設定、JSON 備份與開發技術規格 (Settings)
+     *************************************************************************/
+    function renderSettingsHTML() {
+      const p = appState.profile;
+      const tHigh = calculateDayTargets('HIGH');
+      const tMed = calculateDayTargets('MEDIUM');
+      const tLow = calculateDayTargets('LOW');
+
+      return `
+        <div class="px-4 safe-top pb-8 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h1 class="text-xl font-extrabold text-white">公式設定與部署指南</h1>
+              <p class="text-xs text-slate-400 mt-0.5">即時調整蕭捷健碳循環係數、備份與 HTTPS 部署</p>
+            </div>
+            <button onclick="confirmResetDemo()" class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-bold">重置</button>
+          </div>
+
+          <!-- 即時三日試算 -->
+          <div class="bg-slate-900 rounded-3xl p-4 border border-slate-800">
+            <div class="text-xs font-extrabold text-slate-300 mb-3">動態目標即時預覽（${p.weightKg} kg）</div>
+            <div class="grid grid-cols-3 gap-2">
+              ${[
+                { t: tHigh, th: DAY_THEMES.HIGH },
+                { t: tMed, th: DAY_THEMES.MEDIUM },
+                { t: tLow, th: DAY_THEMES.LOW }
+              ].map(({ t, th }) => `
+                <div class="rounded-2xl p-2.5 border ${th.softBorder} ${th.softBg} text-center">
+                  <div class="text-[11px] font-extrabold ${th.text}">${th.emoji} ${th.label}</div>
+                  <div class="text-base font-extrabold text-white mt-1">${t.calories}</div>
+                  <div class="text-[10px] text-slate-400 mb-1">kcal</div>
+                  <div class="text-[10px] font-semibold text-slate-300 space-y-0.5">
+                    <div>碳 ${t.carbs}g</div><div>蛋 ${t.protein}g</div><div>脂 ${t.fat}g</div>
+                  </div>
+                </div>`).join('')}
+            </div>
+          </div>
+
+          <!-- 基礎身體參數與滑桿 -->
+          <div class="bg-slate-900 rounded-3xl p-4 border border-slate-800 space-y-3">
+            <h2 class="text-sm font-extrabold text-white">碳循環公式參數</h2>
+            <div class="grid grid-cols-3 gap-2.5">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-400 mb-1">體重 (kg)</label>
+                <input type="number" step="0.5" min="35" max="150" value="${p.weightKg}" onchange="updateProfileField('weightKg', this.value)"
+                  class="w-full px-2.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-extrabold text-white" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-400 mb-1">身高 (cm)</label>
+                <input type="number" min="130" max="220" value="${p.heightCm}" onchange="updateProfileField('heightCm', this.value)"
+                  class="w-full px-2.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-extrabold text-white" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-400 mb-1">目標</label>
+                <select onchange="applyGoalPreset(this.value)" class="w-full px-2 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-extrabold text-white">
+                  <option class="bg-slate-900" value="FAT_LOSS" ${p.goal === 'FAT_LOSS' ? 'selected' : ''}>減脂</option>
+                  <option class="bg-slate-900" value="MAINTAIN" ${p.goal === 'MAINTAIN' ? 'selected' : ''}>維持</option>
+                  <option class="bg-slate-900" value="LEAN_BULK" ${p.goal === 'LEAN_BULK' ? 'selected' : ''}>增肌</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="pt-2 space-y-3 border-t border-slate-800">
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="font-bold text-sky-400">蛋白質係數（每日固定）</span>
+                  <span class="font-extrabold text-white">${p.proteinMult} g/kg</span>
+                </div>
+                <input type="range" min="1.4" max="2.5" step="0.1" value="${p.proteinMult}" oninput="updateProfileField('proteinMult', this.value)" class="w-full accent-sky-400" />
+              </div>
+
+              ${[
+                { k: 'HIGH', title: '🔴 高碳日', cMin: 2.0, cMax: 3.8, fMin: 12, fMax: 25, acc: 'accent-rose-500', bg: 'bg-rose-500/10 border-rose-500/25' },
+                { k: 'MEDIUM', title: '🟡 中碳日', cMin: 1.3, cMax: 2.4, fMin: 20, fMax: 34, acc: 'accent-amber-500', bg: 'bg-amber-500/10 border-amber-500/25' },
+                { k: 'LOW', title: '🟢 低碳日', cMin: 0.7, cMax: 1.5, fMin: 25, fMax: 42, acc: 'accent-emerald-500', bg: 'bg-emerald-500/10 border-emerald-500/25' }
+              ].map(cfg => `
+                <div class="p-3 rounded-2xl border ${cfg.bg} space-y-2">
+                  <div class="text-xs font-extrabold text-white">${cfg.title}</div>
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <div class="flex justify-between text-[10px] font-bold text-slate-300 mb-0.5"><span>碳水</span><span>${p.carbMult[cfg.k]} g/kg</span></div>
+                      <input type="range" min="${cfg.cMin}" max="${cfg.cMax}" step="0.1" value="${p.carbMult[cfg.k]}" oninput="updateNestedProfile('carbMult', '${cfg.k}', this.value)" class="w-full ${cfg.acc}" />
+                    </div>
+                    <div>
+                      <div class="flex justify-between text-[10px] font-bold text-slate-300 mb-0.5"><span>脂肪佔比</span><span>${p.fatPct[cfg.k]}%</span></div>
+                      <input type="range" min="${cfg.fMin}" max="${cfg.fMax}" step="1" value="${p.fatPct[cfg.k]}" oninput="updateNestedProfile('fatPct', '${cfg.k}', this.value)" class="w-full ${cfg.acc}" />
+                    </div>
+                  </div>
+                </div>`).join('')}
+            </div>
+          </div>
+
+          <!-- JSON 資料備份匯出／匯入 -->
+          <div class="bg-slate-900 rounded-3xl p-4 border border-slate-800 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <div>
+                <h2 class="text-sm font-extrabold text-white">資料備份與移轉 (JSON)</h2>
+                <p class="text-[11px] text-slate-400 mt-0.5">自建食物 ${appState.customFoods.length} 筆 • 常用套餐 ${appState.savedMeals.length} 組</p>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="exportJsonBackup()" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-emerald-300 transition">⬇️ 匯出備份檔</button>
+              <label class="cursor-pointer py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-sky-300 text-center transition">
+                ⬆️ 匯入 JSON
+                <input type="file" accept="application/json,.json" class="hidden" onchange="importJsonBackup(this)" />
+              </label>
+            </div>
+          </div>
+
+          <!-- 可折疊：開發技術規格與免費 HTTPS 部署指南 -->
+          <div class="bg-slate-900 border border-slate-700 rounded-3xl overflow-hidden">
+            <button onclick="uiState.showDevSpec = !uiState.showDevSpec; renderApp();" class="w-full p-4 flex items-center justify-between text-left">
+              <div>
+                <div class="text-xs font-extrabold text-emerald-400">📐 開發技術規格與免費部署指南</div>
+                <div class="text-xs text-slate-300 mt-0.5">碳循環公式、PostgreSQL、Tesseract OCR 與 Netlify Drop 部署</div>
+              </div>
+              <span class="w-8 h-8 rounded-xl bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-300">${uiState.showDevSpec ? '▲' : '▼'}</span>
+            </button>
+            ${uiState.showDevSpec ? renderDevSpecSectionHTML() : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDevSpecSectionHTML() {
+      const sub = uiState.devSpecSubTab;
+      let bodyHTML = '';
+
+      if (sub === 'deploy') {
+        bodyHTML = `
+          <div class="space-y-2.5 text-xs text-slate-300 leading-relaxed">
+            <div class="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-200">
+              <b>為什麼 iPhone 需要獨立 HTTPS 網址？</b><br/>
+              iOS Safari 嚴格限制 <code>getUserMedia()</code> 只能在頂層 HTTPS 網域啟動；Gemini 預覽屬於沙盒 iframe 會自動封鎖即時串流鏡頭。
+            </div>
+            <div class="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1.5">
+              <div class="font-extrabold text-white">方法 A：Netlify Drop（30 秒最簡單）</div>
+              <ol class="list-decimal pl-4 space-y-1">
+                <li>將本頁 HTML 程式碼存成 <code class="text-emerald-300">index.html</code> 放進一個資料夾。</li>
+                <li>開啟 <b>app.netlify.com/drop</b>，直接將資料夾拖曳上傳。</li>
+                <li>立即取得免費 <code class="text-sky-300">https://xxx.netlify.app</code> 網址。</li>
+                <li>用 iPhone Safari 開啟 → 點分享 → <b>加入主畫面</b>，即可當原生 App 掃碼＋拍 OCR！</li>
+              </ol>
+            </div>
+            <div class="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1.5">
+              <div class="font-extrabold text-white">方法 B：GitHub Pages（永久自訂網址）</div>
+              <div>建立公開 Repo 上傳 <code>index.html</code> → Settings → Pages → 選擇 <code>main</code> 分支即可免費啟用 HTTPS。</div>
+            </div>
+          </div>`;
+      } else if (sub === 'formula') {
+        bodyHTML = `
+          <div class="space-y-2.5 text-xs">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-slate-300">蕭捷健碳循環數學模型</span>
+              <button onclick="copyTextToClipboard(FORMULA_SPEC_TEXT, '碳循環公式')" class="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 text-[11px] font-extrabold">📋 複製</button>
+            </div>
+            <pre class="p-3 rounded-2xl bg-slate-950 text-[11px] font-mono text-emerald-300 overflow-x-auto leading-relaxed">${escapeHtml(FORMULA_SPEC_TEXT)}</pre>
+          </div>`;
+      } else if (sub === 'ocr') {
+        bodyHTML = `
+          <div class="space-y-2.5 text-xs">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-slate-300">Tesseract.js + 台灣八大標示 Regex 管線</span>
+              <button onclick="copyTextToClipboard(OCR_SPEC_TEXT, 'OCR 技術筆記')" class="px-2.5 py-1 rounded-lg bg-violet-500 text-white text-[11px] font-extrabold">📋 複製</button>
+            </div>
+            <pre class="p-3 rounded-2xl bg-slate-950 text-[10.5px] font-mono text-violet-200 overflow-x-auto leading-relaxed whitespace-pre-wrap">${escapeHtml(OCR_SPEC_TEXT)}</pre>
+          </div>`;
+      } else if (sub === 'sql') {
+        bodyHTML = `
+          <div class="space-y-2.5 text-xs">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-slate-300">PostgreSQL / Supabase 核心 Schema</span>
+              <button onclick="copyTextToClipboard(SQL_SCHEMA_TEXT, 'PostgreSQL Schema')" class="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 text-[11px] font-extrabold">📋 複製 SQL</button>
+            </div>
+            <pre class="p-3 rounded-2xl bg-slate-950 text-[10.5px] font-mono text-sky-200 overflow-x-auto leading-relaxed">${escapeHtml(SQL_SCHEMA_TEXT)}</pre>
+          </div>`;
+      }
+
+      return `
+        <div class="px-4 pb-4 space-y-3 border-t border-slate-800 pt-3">
+          <div class="grid grid-cols-4 gap-1 bg-slate-950 p-1 rounded-xl">
+            ${[
+              { k: 'deploy', l: 'HTTPS部署' },
+              { k: 'formula', l: '碳循公式' },
+              { k: 'ocr', l: 'OCR解析' },
+              { k: 'sql', l: 'SQL架構' }
+            ].map(t => `
+              <button onclick="uiState.devSpecSubTab='${t.k}'; renderApp();" class="py-1.5 rounded-lg text-[11px] font-bold transition ${sub === t.k ? 'bg-slate-800 text-white' : 'text-slate-400'}">${t.l}</button>
+            `).join('')}
+          </div>
+          ${bodyHTML}
+        </div>`;
+    }
+
+    const FORMULA_SPEC_TEXT = `// 蕭捷健碳水循環動態公式
+Protein(g)  = Weight(kg) × proteinMult (1.6 ~ 2.2)
+Carbs(g)    = Weight(kg) × carbMult[HIGH | MEDIUM | LOW]
+TotalKcal   = (Protein×4 + Carbs×4) / (1 - fatPct/100)
+Fat(g)      = (TotalKcal - Protein×4 - Carbs×4) / 9
+Water(ml)   = Weight(kg) × 35
+
+// 即時防呆規則
+1. 高碳日油脂警示：Fat_total > Fat_target 或單份 Fat >= 14g
+2. 低碳日穩糖警示：Carbs_total > Carbs_target
+3. 八大標示檢核：|4C + 4P + 9F - 標示熱量| / 標示熱量 <= 15%`;
+
+    const OCR_SPEC_TEXT = `1. 單例 Worker：Tesseract.createWorker('chi_tra+eng', 1, { logger })，首次下載語言包後自動快取於 IndexedDB。
+2. Canvas 前處理：縮放至 ~1200px → 灰階亮度轉換 → 3%~95% 直方圖對比拉伸 → Otsu 軟化二值化，降低亮面超商包裝反光干擾。
+3. 台灣八大標示 Regex：
+   - 先正規化全形數字、O/0、l/1、小數點旁誤插空白
+   - 依序優先匹配「飽和脂肪」「反式脂肪」再匹配「總脂肪」
+   - 每行同時提取最多 2 組數值：欄1 (每份) 與 欄2 (每100公克/毫升)，支援一鍵切換不需重跑 OCR。`;
+
+    const SQL_SCHEMA_TEXT = `CREATE TABLE public.users (
+  id UUID PRIMARY KEY,
+  weight_kg NUMERIC(5,1) NOT NULL,
+  protein_mult NUMERIC(3,2) DEFAULT 2.00,
+  carb_mult_high NUMERIC(3,2) DEFAULT 2.80,
+  carb_mult_med NUMERIC(3,2) DEFAULT 1.80,
+  carb_mult_low NUMERIC(3,2) DEFAULT 1.15,
+  water_target_ml INT GENERATED ALWAYS AS (ROUND(weight_kg * 35)) STORED
+);
+CREATE TABLE public.foods (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  barcode VARCHAR(32),
+  name VARCHAR(160) NOT NULL,
+  brand VARCHAR(100),
+  serving_size VARCHAR(80),
+  calories NUMERIC(7,1) NOT NULL,
+  carbs_g NUMERIC(6,1) NOT NULL,
+  protein_g NUMERIC(6,1) NOT NULL,
+  fat_g NUMERIC(6,1) NOT NULL,
+  sat_fat_g NUMERIC(6,1) DEFAULT 0,
+  trans_fat_g NUMERIC(6,1) DEFAULT 0,
+  sugar_g NUMERIC(6,1) DEFAULT 0,
+  fiber_g NUMERIC(6,1) DEFAULT 0,
+  sodium_mg INT DEFAULT 0,
+  source VARCHAR(20) CHECK (source IN ('TW_DB','OFF','OCR','USER_CUSTOM'))
+);
+CREATE INDEX idx_foods_barcode ON public.foods(barcode);
+CREATE TABLE public.food_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES public.users(id),
+  log_date DATE NOT NULL,
+  meal_type VARCHAR(20) NOT NULL,
+  food_id UUID REFERENCES public.foods(id),
+  servings NUMERIC(5,2) DEFAULT 1.00,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);`;
+
+    /*************************************************************************
+     * 12. 條碼掃描 Modal（安全頂部間距、即時鏡頭、拍照/相簿、OCR 直接入口）
+     *************************************************************************/
+    async function closeModal() {
+      await stopRealCamera();
+      uiState.lookupLoading = false;
+      const root = document.getElementById('modalRoot');
+      if (root) {
+        root.innerHTML = '';
+        root.classList.add('pointer-events-none');
+      }
+    }
+
+    function openModalHTML(html) {
+      const root = document.getElementById('modalRoot');
+      if (!root) return;
+      root.classList.remove('pointer-events-none');
+      root.innerHTML = html;
+    }
+
+    async function openScannerModal(mealKey = null) {
+      await stopRealCamera();
+      uiState.selectedMealForAdd = mealKey || guessCurrentMealByTime();
+      uiState.cameraStatus = 'idle';
+      uiState.cameraErrorMsg = '';
+      uiState.lookupLoading = false;
+      renderScannerModal();
+    }
+
+    function renderScannerModal() {
+      openModalHTML(`
+        <div class="w-full h-full bg-slate-950 text-white flex flex-col animate-slide-up overflow-hidden">
+          <!-- 頂部控制列（iPhone safe-top 保護） -->
+          <div class="safe-top px-4 pb-3 bg-slate-900/95 border-b border-slate-800 shrink-0">
+            <div class="flex items-center justify-between gap-2">
+              <button onclick="uiState.scanCart=[]; closeModal();" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold shrink-0">× 關閉</button>
+
+              <select onchange="uiState.selectedMealForAdd=this.value; renderScanCartBarOnly();" aria-label="選擇餐別"
+                class="flex-1 max-w-[165px] px-2.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-extrabold text-white text-center focus:outline-none">
+                ${MEAL_SECTIONS.map(m => `<option class="bg-slate-900" value="${m.key}" ${m.key === uiState.selectedMealForAdd ? 'selected' : ''}>${m.icon} ${m.name}</option>`).join('')}
+              </select>
+
+              <button onclick="uiState.continuousScan=!uiState.continuousScan; renderScannerHeaderToggle();" id="contScanBtn"
+                class="px-2.5 py-2 rounded-xl text-[11px] font-extrabold shrink-0 transition ${uiState.continuousScan ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-200'}">
+                ${uiState.continuousScan ? '● 連續 ON' : '○ 連續 OFF'}
+              </button>
+            </div>
+          </div>
+
+          <!-- 可捲動內容 -->
+          <div class="flex-1 overflow-y-auto no-scrollbar px-4 pt-3.5 pb-6 space-y-3.5">
+
+            <!-- Mode 1：真實後鏡頭即時掃描 -->
+            <div id="cameraViewportWrapper">${buildCameraViewportHTML()}</div>
+
+            <!-- Mode 2：拍照掃條碼 / 相簿選圖 / 直接拍營養標示 OCR -->
+            <div class="grid grid-cols-2 gap-2">
+              <label class="cursor-pointer py-2.5 px-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-700 flex items-center justify-center gap-1.5 text-xs font-extrabold text-white active:scale-[0.99] transition">
+                <span>📸</span> 拍照掃條碼
+                <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoBarcodeUpload(this)" />
+              </label>
+              <label class="cursor-pointer py-2.5 px-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-700 flex items-center justify-center gap-1.5 text-xs font-extrabold text-slate-200 active:scale-[0.99] transition">
+                <span>🖼️</span> 相簿選圖解碼
+                <input type="file" accept="image/*" class="hidden" onchange="handlePhotoBarcodeUpload(this)" />
+              </label>
+            </div>
+
+            <!-- 直接進入台灣八大營養標示 OCR 建檔 -->
+            <button onclick="openOcrModal('', uiState.selectedMealForAdd)" class="w-full py-2.5 px-3.5 rounded-2xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-500/40 text-violet-200 text-xs font-extrabold flex items-center justify-between transition active:scale-[0.99]">
+              <span>📸 無條碼／新品？直接拍台灣八大營養標示 OCR</span>
+              <span class="text-violet-300">開啟 →</span>
+            </button>
+
+            <!-- Mode 3：手動輸入 EAN-13 條碼查詢 -->
+            <form onsubmit="event.preventDefault(); handleBarcodeInput(document.getElementById('manualBarcodeInput').value, false);" class="flex gap-2">
+              <input id="manualBarcodeInput" type="text" inputmode="numeric" placeholder="輸入 EAN-13 條碼（如 4710088412345）"
+                class="flex-1 px-3.5 py-2.5 rounded-2xl bg-slate-900 border border-slate-700 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400" />
+              <button type="submit" class="px-4 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold shrink-0">查詢</button>
+            </form>
+
+            <!-- Mode 4：快速測試按鈕（台灣內建庫 ＋ Open Food Facts ＋ OCR 體驗） -->
+            <div class="space-y-2 pt-1">
+              <div class="flex items-center justify-between text-[11px] font-bold text-slate-400">
+                <span>⚡ 快速測試掃碼（3 層免費資料庫）</span>
+                <span class="text-emerald-400">內建庫 → OFF → OCR</span>
+              </div>
+
+              <button onclick="handleBarcodeInput('3017620422003', false)" class="w-full p-3 rounded-2xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 flex items-center justify-between text-left active:scale-[0.99] transition">
+                <div class="min-w-0 pr-2">
+                  <div class="text-xs font-extrabold text-sky-200">🌐 實測 Open Food Facts 即時 API</div>
+                  <div class="text-[10px] font-mono text-sky-300/80 mt-0.5">EAN: 3017620422003（即時抓全球公開營養資料）</div>
+                </div>
+                <span class="text-[11px] font-extrabold text-sky-300 shrink-0">即時查 →</span>
+              </button>
+
+              ${[
+                { code: '4710088412345', icon: '🥛', title: '7-11 統一陽光無糖高纖豆漿 (450ml)', sub: 'EAN: 4710088412345 • 163 kcal / P 15.3g', style: 'bg-slate-900 border-slate-800 text-slate-100' },
+                { code: '4710421090118', icon: '🍗', title: '7-11 原味即食嫩雞胸肉', sub: 'EAN: 4710421090118 • 132 kcal / P 26g', style: 'bg-slate-900 border-slate-800 text-slate-100' },
+                { code: '4710011000081', icon: '🍠', title: '7-11 冰烤地瓜 (150g)', sub: 'EAN: 4710011000081 • 185 kcal / C 42g', style: 'bg-slate-900 border-slate-800 text-slate-100' },
+                { code: '4710000888888', icon: '🍔', title: '麥當勞勁辣雞腿堡（高油警示測試）', sub: 'EAN: 4710000888888 • 492 kcal / F 26g', style: 'bg-rose-500/15 border-rose-500/35 text-rose-200' }
+              ].map(item => `
+                <button onclick="handleBarcodeInput('${item.code}', false)" class="w-full p-2.5 rounded-2xl border ${item.style} hover:brightness-110 flex items-center justify-between text-left active:scale-[0.99] transition">
+                  <div class="min-w-0 pr-2">
+                    <div class="text-xs font-bold truncate">${item.icon} ${item.title}</div>
+                    <div class="text-[10px] font-mono text-slate-400 mt-0.5">${item.sub}</div>
+                  </div>
+                  <span class="text-[11px] font-bold text-emerald-400 shrink-0">掃入 →</span>
+                </button>`).join('')}
+
+              <button onclick="handleBarcodeInput('4719999888777', false)" class="w-full p-2.5 rounded-2xl bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/35 flex items-center justify-between text-left active:scale-[0.99] transition">
+                <div class="min-w-0 pr-2">
+                  <div class="text-xs font-extrabold text-violet-200">📸 未知條碼 4719999888777 → 體驗實機 OCR 建檔</div>
+                  <div class="text-[10px] text-violet-300/80 mt-0.5">自動導向 Tesseract.js 台灣八大營養標示辨識</div>
+                </div>
+                <span class="text-[11px] font-extrabold text-violet-300 shrink-0">體驗 →</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="scanCartBarSlot" class="shrink-0">${buildScanCartBarHTML()}</div>
+        </div>
+      `);
+    }
+
+    function renderScannerHeaderToggle() {
+      const btn = document.getElementById('contScanBtn');
+      if (!btn) return;
+      btn.className = `px-2.5 py-2 rounded-xl text-[11px] font-extrabold shrink-0 transition ${uiState.continuousScan ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-200'}`;
+      btn.textContent = uiState.continuousScan ? '● 連續 ON' : '○ 連續 OFF';
+    }
+
+    function buildCameraViewportHTML() {
+      if (uiState.lookupLoading) {
+        return `
+          <div class="h-52 rounded-3xl bg-slate-900 border border-sky-500/40 flex flex-col items-center justify-center p-5 text-center space-y-3">
+            <div class="w-10 h-10 rounded-full border-4 border-sky-400/25 border-t-sky-400 animate-spin"></div>
+            <div class="text-xs font-extrabold text-sky-200">正在查詢條碼資料庫...</div>
+            <div class="text-[11px] font-mono text-slate-400">${escapeHtml(uiState.lookupCode)}</div>
+          </div>`;
+      }
+
+      if (uiState.cameraStatus === 'blocked' || uiState.cameraStatus === 'error') {
+        return `
+          <div class="rounded-3xl bg-slate-900 border border-amber-500/40 p-4 space-y-2.5">
+            <div class="flex items-start gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-300 flex items-center justify-center text-lg shrink-0">🔒</div>
+              <div class="text-xs leading-relaxed">
+                <div class="font-extrabold text-amber-200">預覽沙盒或權限限制：無法開啟即時鏡頭</div>
+                <div class="text-slate-300 mt-1">${escapeHtml(uiState.cameraErrorMsg)}</div>
+              </div>
+            </div>
+            <div class="p-2.5 rounded-2xl bg-slate-950/70 text-[11px] text-slate-300 leading-relaxed">
+              💡 可改用下方 <b>📸 拍照掃條碼 / 相簿選圖</b>、手動輸入條碼或實測按鈕；部署至 <b>Netlify Drop</b> 免費 HTTPS 網址後即可在 iPhone Safari 開啟真實後鏡頭！
+            </div>
+            <div class="flex gap-2">
+              <button onclick="startRealCamera()" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white">↻ 重試鏡頭</button>
+              <button onclick="closeModal(); switchTab('settings', true);" class="flex-1 py-2 rounded-xl bg-emerald-500/20 border border-emerald-500/35 text-xs font-bold text-emerald-300">看免費部署教學 →</button>
+            </div>
+          </div>`;
+      }
+
+      if (uiState.cameraStatus === 'starting' || uiState.cameraStatus === 'running') {
+        return `
+          <div class="space-y-2">
+            <div class="relative h-56 rounded-3xl bg-black border border-emerald-400/50 overflow-hidden">
+              <div id="qr-reader" class="w-full h-full"></div>
+              <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div class="relative w-64 h-28">
+                  <div class="absolute top-0 left-0 w-6 h-6 border-t-4 border-l-4 border-emerald-400 rounded-tl-xl"></div>
+                  <div class="absolute top-0 right-0 w-6 h-6 border-t-4 border-r-4 border-emerald-400 rounded-tr-xl"></div>
+                  <div class="absolute bottom-0 left-0 w-6 h-6 border-b-4 border-l-4 border-emerald-400 rounded-bl-xl"></div>
+                  <div class="absolute bottom-0 right-0 w-6 h-6 border-b-4 border-r-4 border-emerald-400 rounded-br-xl"></div>
+                  <div class="laser-line absolute left-2 right-2 h-0.5 bg-rose-500 shadow-[0_0_12px_2px_rgba(244,63,94,0.9)]"></div>
+                </div>
+              </div>
+              ${uiState.cameraStatus === 'starting' ? `
+                <div class="absolute inset-0 bg-slate-950/75 flex flex-col items-center justify-center gap-2">
+                  <div class="w-8 h-8 rounded-full border-4 border-emerald-400/30 border-t-emerald-400 animate-spin"></div>
+                  <span class="text-xs font-bold text-emerald-300">正在啟動手機後鏡頭...</span>
+                </div>` : ''}
+            </div>
+            <div id="cameraRunningControls" class="flex gap-2">${buildCameraRunningControlsHTML()}</div>
+          </div>`;
+      }
+
+      return `
+        <div class="relative h-48 rounded-3xl bg-gradient-to-b from-slate-900 to-slate-950 border border-slate-800 overflow-hidden flex flex-col items-center justify-center p-4 text-center">
+          <div class="relative z-10 flex flex-col items-center space-y-2.5">
+            <div class="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 flex items-center justify-center">
+              <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            </div>
+            <div>
+              <div class="text-sm font-extrabold text-white">真實後鏡頭即時條碼掃描</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">EAN-13 / EAN-8 / UPC-A / UPC-E</div>
+            </div>
+            <button onclick="startRealCamera()" class="px-5 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold shadow-lg active:scale-95 transition">
+              📷 啟動後鏡頭即時掃碼
+            </button>
+          </div>
+        </div>`;
+    }
+
+    function buildCameraRunningControlsHTML() {
+      return `
+        ${uiState.torchSupported ? `
+          <button onclick="toggleTorch()" class="flex-1 py-2 rounded-xl text-xs font-extrabold transition ${uiState.isTorchOn ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-white'}">
+            🔦 ${uiState.isTorchOn ? '關閉手電筒' : '開啟手電筒'}
+          </button>` : ''}
+        <button onclick="stopRealCamera().then(renderCameraViewportArea)" class="flex-1 py-2 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-200 text-xs font-extrabold">
+          ■ 停止鏡頭
+        </button>`;
+    }
+
+    function renderCameraViewportArea() {
+      const wrap = document.getElementById('cameraViewportWrapper');
+      if (wrap) wrap.innerHTML = buildCameraViewportHTML();
+    }
+
+    function renderCameraControlsOnly() {
+      const ctrl = document.getElementById('cameraRunningControls');
+      if (ctrl) ctrl.innerHTML = buildCameraRunningControlsHTML();
+      const wrap = document.getElementById('cameraViewportWrapper');
+      if (wrap && uiState.cameraStatus === 'running') {
+        const overlay = wrap.querySelector('.bg-slate-950\\/75');
+        if (overlay) overlay.remove();
+      }
+    }
+
+    function buildScanCartBarHTML() {
+      if (uiState.scanCart.length === 0) return '';
+      const mealObj = MEAL_SECTIONS.find(m => m.key === uiState.selectedMealForAdd) || MEAL_SECTIONS[2];
+      return `
+        <div class="p-3.5 safe-bottom bg-slate-900 border-t border-slate-800 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-xs font-extrabold text-emerald-400">連續掃碼籃：已掃 ${uiState.scanCart.length} 項</div>
+            <div class="text-[10px] text-slate-400 truncate">${uiState.scanCart.map(c => c.food.name).join('、')}</div>
+          </div>
+          <button onclick="commitScanCart()" class="px-4 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold shrink-0 active:scale-95 transition">
+            全部加入${mealObj.name} ✓
+          </button>
+        </div>`;
+    }
+
+    function renderScanCartBarOnly() {
+      const slot = document.getElementById('scanCartBarSlot');
+      if (slot) slot.innerHTML = buildScanCartBarHTML();
+    }
+
+    async function commitScanCart() {
+      if (uiState.scanCart.length === 0) return;
+      const mealKey = uiState.selectedMealForAdd;
+      const count = uiState.scanCart.length;
+      uiState.scanCart.forEach((entry, idx) => {
+        cacheExternalFoodIfNeeded(entry.food);
+        addFoodLogInternal(entry.food.id, mealKey, entry.servings, idx);
+      });
+      uiState.scanCart = [];
+      uiState.continuousScan = false;
+      saveState();
+      await closeModal();
+      renderApp();
+      showToast(`已批次加入 ${count} 項掃描食物！`, 'success');
+    }
+
+    /*************************************************************************
+     * 13. 搜尋與新增食物 Modal ＋ 食物詳情／份量編輯 Modal ＋ 存為套餐 Modal
+     *************************************************************************/
+    function openAddFoodModal(mealKey = 'DINNER', tab = 'all') {
+      uiState.selectedMealForAdd = mealKey;
+      uiState.addFoodTab = tab;
+      uiState.searchQuery = '';
+      renderAddFoodModal();
+    }
+
+    function renderAddFoodModal() {
+      const mealObj = MEAL_SECTIONS.find(m => m.key === uiState.selectedMealForAdd) || MEAL_SECTIONS[2];
+      openModalHTML(`
+        <div class="w-full h-full bg-slate-950 text-slate-100 flex flex-col animate-slide-up">
+          <div class="bg-slate-900 safe-top px-4 pb-3 border-b border-slate-800 space-y-2.5 shrink-0">
+            <div class="flex items-center justify-between gap-2">
+              <button onclick="closeModal()" class="text-xs font-bold text-slate-400 hover:text-white">← 返回</button>
+              <select onchange="uiState.selectedMealForAdd=this.value; renderAddFoodModal();" class="text-xs font-extrabold text-white bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-xl">
+                ${MEAL_SECTIONS.map(m => `<option class="bg-slate-900" value="${m.key}" ${m.key === uiState.selectedMealForAdd ? 'selected' : ''}>加入：${m.icon} ${m.name}</option>`).join('')}
+              </select>
+              <button onclick="openScannerModal('${uiState.selectedMealForAdd}')" class="px-2.5 py-1.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-extrabold">掃碼</button>
+            </div>
+
+            <div class="relative">
+              <input type="text" value="${escapeHtml(uiState.searchQuery)}"
+                oninput="uiState.searchQuery=this.value; uiState.addFoodTab='all'; updateSearchListOnly();"
+                placeholder="搜尋 7-11、全家、雞胸肉、Subway 或條碼..."
+                class="w-full pl-9 pr-3 py-2.5 rounded-2xl bg-slate-800 border border-slate-700 text-xs font-semibold text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400" />
+              <svg class="w-4 h-4 text-slate-400 absolute left-3 top-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            </div>
+
+            <!-- 直接入口：拍營養標示 OCR 建檔 -->
+            <button onclick="openOcrModal('', '${uiState.selectedMealForAdd}')" class="w-full py-2 px-3 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-500/35 text-violet-200 text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
+              📸 拍營養標示 OCR 建檔
+            </button>
+
+            <div class="grid grid-cols-4 gap-1 bg-slate-950 p-1 rounded-xl">
+              ${[
+                { k: 'all', l: '全部' },
+                { k: 'recent', l: '最近常吃' },
+                { k: 'meals', l: '我的套餐' },
+                { k: 'myfoods', l: '我的自建' }
+              ].map(t => `
+                <button onclick="uiState.addFoodTab='${t.k}'; renderAddFoodModal();" class="py-1.5 rounded-lg text-[11px] font-bold transition ${uiState.addFoodTab === t.k ? 'bg-slate-800 text-white' : 'text-slate-400'}">${t.l}</button>`).join('')}
+            </div>
+          </div>
+
+          <div id="foodSearchListSlot" class="flex-1 overflow-y-auto no-scrollbar p-4 space-y-2.5">
+            ${buildSearchListHTML(mealObj)}
+          </div>
+        </div>
+      `);
+    }
+
+    function updateSearchListOnly() {
+      const slot = document.getElementById('foodSearchListSlot');
+      if (!slot) return;
+      const mealObj = MEAL_SECTIONS.find(m => m.key === uiState.selectedMealForAdd) || MEAL_SECTIONS[2];
+      slot.innerHTML = buildSearchListHTML(mealObj);
+    }
+
+    function buildSearchListHTML(mealObj) {
+      const q = uiState.searchQuery.trim().toLowerCase();
+      if (uiState.addFoodTab === 'all') {
+        const list = getAllFoods().filter(f =>
+          !q || f.name.toLowerCase().includes(q) || f.brand.toLowerCase().includes(q) || (f.barcode && f.barcode.includes(q))
+        );
+        if (list.length === 0) {
+          return `
+            <div class="py-10 text-center space-y-3">
+              <div class="text-2xl">🔎</div>
+              <div class="text-xs font-bold text-slate-400">找不到「${escapeHtml(uiState.searchQuery)}」</div>
+              <div class="flex justify-center gap-2">
+                <button onclick="openScannerModal('${uiState.selectedMealForAdd}')" class="px-3 py-2 rounded-xl bg-emerald-500 text-slate-950 text-xs font-extrabold">📷 掃條碼</button>
+                <button onclick="openOcrModal('', '${uiState.selectedMealForAdd}')" class="px-3 py-2 rounded-xl bg-violet-600 text-white text-xs font-extrabold">📸 拍標示 OCR</button>
+              </div>
+            </div>`;
+        }
+        return list.map(renderFoodRowCard).join('');
+      }
+      if (uiState.addFoodTab === 'recent') {
+        const recents = appState.recentFoodIds.map(getFoodById).filter(Boolean);
+        return recents.length ? recents.map(renderFoodRowCard).join('') : '<div class="py-10 text-center text-xs text-slate-500">尚無最近常吃紀錄</div>';
+      }
+      if (uiState.addFoodTab === 'meals') {
+        return appState.savedMeals.map(sm => {
+          const items = sm.items.map(it => ({ food: getFoodById(it.foodId), servings: it.servings })).filter(x => x.food);
+          const sumKcal = Math.round(items.reduce((s, x) => s + x.food.calories * x.servings, 0));
+          const sumC = round1(items.reduce((s, x) => s + x.food.carbs * x.servings, 0));
+          const sumP = round1(items.reduce((s, x) => s + x.food.protein * x.servings, 0));
+          const sumF = round1(items.reduce((s, x) => s + x.food.fat * x.servings, 0));
+          return `
+            <div class="p-3.5 rounded-2xl bg-slate-900 border border-slate-800 space-y-2">
+              <div class="flex justify-between gap-2">
+                <div>
+                  <div class="text-xs font-extrabold text-white">${escapeHtml(sm.name)} <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px]">${escapeHtml(sm.tag || '套餐')}</span></div>
+                  <div class="text-[11px] text-slate-400 mt-1">${items.map(x => `${escapeHtml(x.food.name)}×${x.servings}`).join(' + ')}</div>
+                </div>
+                <span class="text-xs font-extrabold text-white shrink-0">${sumKcal} kcal</span>
+              </div>
+              <div class="flex items-center justify-between pt-1.5 border-t border-slate-800">
+                <span class="text-[10px] font-semibold text-slate-400">碳 ${sumC}g • 蛋 ${sumP}g • 脂 ${sumF}g</span>
+                <button onclick="applySavedMeal('${sm.id}')" class="px-3 py-1 rounded-xl bg-emerald-500 text-slate-950 text-[11px] font-extrabold">加入${mealObj.name}</button>
+              </div>
+            </div>`;
+        }).join('');
+      }
+      return appState.customFoods.length
+        ? appState.customFoods.map(renderFoodRowCard).join('')
+        : '<div class="py-10 text-center text-xs text-slate-500">尚未自建食物，點擊上方「拍營養標示 OCR 建檔」即可 3 秒建立！</div>';
+    }
+
+    function renderFoodRowCard(food) {
+      const badge = getSourceBadge(food);
+      return `
+        <div onclick="openFoodDetailModal('${food.id}', '${uiState.selectedMealForAdd}')" class="cursor-pointer p-3 rounded-2xl bg-slate-900 border border-slate-800 hover:border-slate-600 flex items-center justify-between gap-2 transition">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-extrabold text-white truncate">${escapeHtml(food.name)}</span>
+              <span class="px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${badge.cls}">${badge.short}</span>
+            </div>
+            <div class="text-[11px] text-slate-400 mt-0.5 truncate">${escapeHtml(food.brand)} • ${escapeHtml(food.servingSize)}</div>
+            <div class="text-[10px] font-semibold text-slate-400 mt-1">碳 ${food.carbs}g • 蛋 ${food.protein}g • 脂 ${food.fat}g</div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <div class="text-right"><div class="text-xs font-extrabold text-white">${food.calories}</div><div class="text-[9px] text-slate-500">kcal</div></div>
+            <button onclick="event.stopPropagation(); quickAddSingleFood('${food.id}', '${uiState.selectedMealForAdd}')" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-200 font-bold text-base flex items-center justify-center transition">+</button>
+          </div>
+        </div>`;
+    }
+
+    let detailDraft = { food: null, mealKey: 'DINNER', servings: 1, editLogId: null };
+
+    function openFoodDetailModal(foodId, mealKey = 'DINNER', editLogId = null, foodOverride = null) {
+      const food = foodOverride || getFoodById(foodId);
+      if (!food) return;
+
+      let initServings = 1;
+      if (editLogId) {
+        const existing = appState.logs.find(l => l.id === editLogId);
+        if (existing) {
+          initServings = existing.servings;
+          mealKey = existing.meal;
+        }
+      }
+      detailDraft = { food, mealKey, servings: initServings, editLogId };
+      renderFoodDetailModal();
+    }
+
+    function renderFoodDetailModal() {
+      const food = detailDraft.food;
+      if (!food) return;
+
+      const s = Math.max(0.25, Number(detailDraft.servings) || 1);
+      const addKcal = Math.round(food.calories * s);
+      const addC = round1(food.carbs * s);
+      const addP = round1(food.protein * s);
+      const addF = round1(food.fat * s);
+
+      const dayType = getTodayDayType();
+      const targets = calculateDayTargets(dayType);
+      const totals = calculateDailyTotals();
+
+      let baseC = totals.carbs, baseP = totals.protein, baseF = totals.fat;
+      if (detailDraft.editLogId) {
+        const oldLog = appState.logs.find(l => l.id === detailDraft.editLogId);
+        if (oldLog) {
+          baseC = Math.max(0, baseC - food.carbs * oldLog.servings);
+          baseP = Math.max(0, baseP - food.protein * oldLog.servings);
+          baseF = Math.max(0, baseF - food.fat * oldLog.servings);
+        }
+      }
+
+      const compat = evaluateFoodCompatibility(food, s, detailDraft.editLogId);
+      const compatCls = {
+        good: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-200',
+        warn: 'bg-amber-500/15 border-amber-500/35 text-amber-200',
+        danger: 'bg-rose-500/15 border-rose-500/40 text-rose-200'
+      }[compat.level];
+      const badge = getSourceBadge(food);
+
+      openModalHTML(`
+        <div onclick="closeModal()" class="w-full h-full bg-black/70 backdrop-blur-xs flex items-end justify-center">
+          <div onclick="event.stopPropagation()" class="w-full max-h-[92%] overflow-y-auto no-scrollbar bg-slate-900 border-t border-slate-700 rounded-t-[32px] p-5 safe-bottom shadow-2xl animate-slide-up space-y-4">
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex items-start gap-3 min-w-0">
+                ${food.imageUrl ? `
+                  <img src="${escapeHtml(food.imageUrl)}" alt="${escapeHtml(food.name)}" onerror="this.style.display='none'"
+                    class="w-14 h-14 rounded-2xl object-cover border border-slate-700 shrink-0 bg-slate-800" />` : ''}
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${badge.cls}">${badge.label}</span>
+                    <span class="px-2 py-0.5 rounded-lg bg-slate-800 text-slate-300 text-[10px] font-bold">${escapeHtml(food.brand)}</span>
+                  </div>
+                  <h2 class="text-base font-extrabold text-white mt-1 leading-snug">${escapeHtml(food.name)}</h2>
+                  <div class="text-[11px] text-slate-400 mt-0.5">單份：${escapeHtml(food.servingSize)} ${food.barcode ? `• ${food.barcode}` : ''}</div>
+                </div>
+              </div>
+              <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 font-bold text-xs shrink-0">✕</button>
+            </div>
+
+            <div class="p-3 rounded-2xl border ${compatCls} text-xs leading-relaxed">
+              <div class="font-extrabold mb-0.5">${compat.badge}</div>
+              <div>${compat.reason}</div>
+            </div>
+
+            <div class="grid grid-cols-4 gap-2 text-center bg-slate-950 p-3 rounded-2xl border border-slate-800">
+              <div><div class="text-[10px] text-slate-400">熱量</div><div class="text-base font-extrabold text-white">${addKcal}</div><div class="text-[9px] text-slate-500">kcal</div></div>
+              <div><div class="text-[10px] text-slate-400">碳水</div><div class="text-base font-extrabold text-rose-400">${addC}g</div><div class="text-[9px] text-slate-500">糖 ${round1((food.sugar || 0) * s)}g</div></div>
+              <div><div class="text-[10px] text-slate-400">蛋白質</div><div class="text-base font-extrabold text-sky-400">${addP}g</div><div class="text-[9px] text-slate-500">守肌</div></div>
+              <div><div class="text-[10px] text-slate-400">脂肪</div><div class="text-base font-extrabold text-amber-400">${addF}g</div><div class="text-[9px] text-slate-500">鈉 ${Math.round((food.sodium || 0) * s)}mg</div></div>
+            </div>
+
+            <!-- 份數調整 -->
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-extrabold text-slate-200">份數倍率</span>
+                <div class="flex items-center gap-1.5">
+                  <button onclick="setDetailServings(${round1(s - 0.25)})" class="w-7 h-7 rounded-xl bg-slate-800 font-extrabold text-white">-</button>
+                  <input type="number" step="0.25" min="0.25" max="10" value="${s}" onchange="setDetailServings(this.value)"
+                    class="w-16 text-center py-1 rounded-xl bg-slate-800 border border-slate-700 text-xs font-extrabold text-white" />
+                  <button onclick="setDetailServings(${round1(s + 0.25)})" class="w-7 h-7 rounded-xl bg-slate-800 font-extrabold text-white">+</button>
+                </div>
+              </div>
+              <div class="grid grid-cols-4 gap-2">
+                ${[0.5, 1, 1.5, 2].map(v => `
+                  <button onclick="setDetailServings(${v})" class="py-2 rounded-xl text-xs font-extrabold border transition ${s === v ? 'bg-emerald-500 text-slate-950 border-emerald-500' : 'bg-slate-800 text-slate-300 border-slate-700'}">${v} 份</button>`).join('')}
+              </div>
+            </div>
+
+            <!-- 餐別 -->
+            <div>
+              <div class="text-xs font-extrabold text-slate-200 mb-2">加入餐別</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${MEAL_SECTIONS.map(m => `
+                  <button onclick="detailDraft.mealKey='${m.key}'; renderFoodDetailModal();" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${detailDraft.mealKey === m.key ? 'bg-white text-slate-950 border-white' : 'bg-slate-800 text-slate-300 border-slate-700'}">${m.icon} ${m.name}</button>`).join('')}
+              </div>
+            </div>
+
+            <!-- 即時配額影響預覽 -->
+            <div class="bg-slate-950 rounded-2xl p-3 border border-slate-800 space-y-2">
+              <div class="text-[11px] font-extrabold text-slate-300">加入後今日配額預覽（${DAY_THEMES[dayType].label}）</div>
+              ${renderPreviewBar('碳水', baseC, addC, targets.carbs, '#f43f5e')}
+              ${renderPreviewBar('蛋白', baseP, addP, targets.protein, '#38bdf8')}
+              ${renderPreviewBar('脂肪', baseF, addF, targets.fat, '#f59e0b')}
+            </div>
+
+            <div class="flex gap-2">
+              ${detailDraft.editLogId ? `
+                <button onclick="deleteLogItem('${detailDraft.editLogId}'); closeModal();" class="px-4 py-3.5 rounded-2xl bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-extrabold shrink-0">刪除</button>
+              ` : ''}
+              <button onclick="confirmDetailLog()" class="flex-1 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold shadow-md active:scale-[0.99] transition">
+                ${detailDraft.editLogId ? '✓ 更新紀錄' : '✓ 確認加入日誌'}
+              </button>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    function renderPreviewBar(label, base, add, target, color) {
+      const next = round1(base + add);
+      const basePct = Math.min(100, (base / Math.max(1, target)) * 100);
+      const addPct = Math.min(100 - basePct, (add / Math.max(1, target)) * 100);
+      const over = next > target;
+      return `
+        <div>
+          <div class="flex justify-between text-[10px] font-bold mb-0.5">
+            <span class="text-slate-400">${label}</span>
+            <span class="${over ? 'text-rose-400' : 'text-slate-300'}">${round1(base)} + ${add} = <b>${next}g</b> / ${target}g</span>
+          </div>
+          <div class="h-2 w-full bg-slate-800 rounded-full overflow-hidden flex">
+            <div style="width:${basePct}%; background:${color}; opacity:0.65;"></div>
+            <div class="preview-stripes" style="width:${addPct}%; background:${over ? '#f43f5e' : color};"></div>
+          </div>
+        </div>`;
+    }
+
+    function setDetailServings(val) {
+      const n = Math.max(0.25, Math.min(10, Number(val) || 1));
+      detailDraft.servings = Math.round(n * 100) / 100;
+      renderFoodDetailModal();
+    }
+
+    function confirmDetailLog() {
+      const { food, mealKey, servings, editLogId } = detailDraft;
+      if (!food) return;
+      cacheExternalFoodIfNeeded(food);
+      if (editLogId) {
+        const idx = appState.logs.findIndex(l => l.id === editLogId);
+        if (idx !== -1) {
+          appState.logs[idx].meal = mealKey;
+          appState.logs[idx].servings = servings;
+        }
+        showToast(`已更新「${food.name}」`, 'success');
+      } else {
+        addFoodLogInternal(food.id, mealKey, servings);
+        showToast(`已加入「${food.name}」×${servings}`, 'success');
+      }
+      saveState();
+      closeModal();
+      renderApp();
+    }
+
+    function openSaveComboModal(mealKey) {
+      const items = appState.logs.filter(l => l.meal === mealKey);
+      if (items.length === 0) {
+        showToast('此餐目前沒有食物可存為套餐', 'warn');
+        return;
+      }
+      const mealName = MEAL_SECTIONS.find(m => m.key === mealKey)?.name || '自訂';
+      openModalHTML(`
+        <div onclick="closeModal()" class="w-full h-full bg-black/70 backdrop-blur-xs flex items-end justify-center p-3">
+          <div onclick="event.stopPropagation()" class="w-full bg-slate-900 border border-slate-700 rounded-3xl p-5 shadow-2xl animate-slide-up space-y-4">
+            <div class="flex justify-between items-center">
+              <h2 class="text-base font-extrabold text-white">⭐ 將${mealName}存為常用套餐</h2>
+              <button onclick="closeModal()" class="w-7 h-7 rounded-full bg-slate-800 text-slate-400 text-xs font-bold">✕</button>
+            </div>
+            <div class="text-xs text-slate-400">包含 ${items.length} 項：${items.map(it => escapeHtml(getFoodById(it.foodId)?.name || '')).join('、')}</div>
+            <form onsubmit="event.preventDefault(); confirmSaveCombo('${mealKey}', document.getElementById('comboNameInput').value);" class="space-y-3">
+              <input id="comboNameInput" type="text" value="我的${DAY_THEMES[getTodayDayType()].label}${mealName}" placeholder="輸入套餐名稱"
+                class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-800 border border-slate-700 text-xs font-bold text-white" />
+              <button type="submit" class="w-full py-3 rounded-2xl bg-emerald-500 text-slate-950 text-xs font-extrabold">儲存至我的套餐 ✓</button>
+            </form>
+          </div>
+        </div>
+      `);
+    }
+
+    function confirmSaveCombo(mealKey, name) {
+      const cleanName = String(name || '').trim();
+      if (!cleanName) { showToast('請輸入套餐名稱', 'warn'); return; }
+      const items = appState.logs.filter(l => l.meal === mealKey).map(l => ({ foodId: l.foodId, servings: l.servings }));
+      if (items.length === 0) return;
+      appState.savedMeals.unshift({
+        id: 'sm_' + Date.now(),
+        name: cleanName,
+        tag: DAY_THEMES[getTodayDayType()].label,
+        items
+      });
+      saveState();
+      closeModal();
+      showToast(`⭐ 已儲存套餐「${cleanName}」`, 'success');
+    }
+
+    /*************************************************************************
+     * 14. 超商配餐推薦、運動紀錄、JSON 備份、重置確認與共用操作
+     *************************************************************************/
+    function openSmartRecommendModal() {
+      const rec = computeStoreRecommendations();
+      const theme = DAY_THEMES[getTodayDayType()];
+      window.__latestRecItems = rec.items;
+
+      openModalHTML(`
+        <div onclick="closeModal()" class="w-full h-full bg-black/70 backdrop-blur-xs flex items-end justify-center p-3">
+          <div onclick="event.stopPropagation()" class="w-full bg-slate-900 border border-slate-700 rounded-3xl p-5 shadow-2xl animate-slide-up space-y-4 max-h-[86%] overflow-y-auto no-scrollbar">
+            <div class="flex items-start justify-between">
+              <div>
+                <div class="inline-flex px-2 py-0.5 rounded-lg ${theme.badge} text-[10px] font-extrabold mb-1">✨ ${theme.label}超商智慧配餐</div>
+                <h2 class="text-base font-extrabold text-white">貼合今日剩餘巨量營養素</h2>
+              </div>
+              <button onclick="closeModal()" class="w-7 h-7 rounded-full bg-slate-800 text-slate-400 text-xs font-bold">✕</button>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center bg-slate-950 p-2.5 rounded-2xl border border-slate-800">
+              <div><div class="text-[10px] text-slate-400">缺蛋白</div><div class="text-sm font-extrabold text-sky-400">${rec.remP}g</div></div>
+              <div><div class="text-[10px] text-slate-400">剩碳水</div><div class="text-sm font-extrabold text-rose-400">${rec.remC}g</div></div>
+              <div><div class="text-[10px] text-slate-400">剩脂肪</div><div class="text-sm font-extrabold text-amber-400">${rec.remF}g</div></div>
+            </div>
+            <div class="space-y-2">
+              ${rec.items.map(it => `
+                <div class="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2">
+                  <div>
+                    <div class="text-xs font-extrabold text-white">${escapeHtml(it.brand)} ${escapeHtml(it.name)}</div>
+                    <div class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(it.servingSize)} • 碳 ${it.carbs}g / 蛋 ${it.protein}g / 脂 ${it.fat}g</div>
+                  </div>
+                  <span class="text-xs font-extrabold text-emerald-300 shrink-0">${it.calories} kcal</span>
+                </div>`).join('')}
+            </div>
+            <div class="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 flex justify-between text-xs text-emerald-200 font-bold">
+              <span>組合總計：${rec.sum.calories} kcal</span>
+              <span>碳 ${rec.sum.carbs}g • 蛋 ${rec.sum.protein}g • 脂 ${rec.sum.fat}g</span>
+            </div>
+            <div class="flex gap-2">
+              <select id="recMealSel" class="px-3 py-3 rounded-2xl bg-slate-800 border border-slate-700 text-xs font-extrabold text-white">
+                ${MEAL_SECTIONS.map(m => `<option class="bg-slate-900" value="${m.key}" ${m.key === 'DINNER' ? 'selected' : ''}>加入${m.name}</option>`).join('')}
+              </select>
+              <button onclick="applySmartRecommendation()" class="flex-1 py-3 rounded-2xl bg-emerald-500 text-slate-950 text-xs font-extrabold">全部加入日誌 ✓</button>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    function applySmartRecommendation() {
+      const items = window.__latestRecItems || [];
+      const mealKey = document.getElementById('recMealSel')?.value || 'DINNER';
+      items.forEach((it, idx) => addFoodLogInternal(it.id, mealKey, 1, idx));
+      saveState(); closeModal(); renderApp();
+      showToast(`已將 ${items.length} 項超商推薦加入日誌`, 'success');
+    }
+
+    function openExerciseModal() {
+      openModalHTML(`
+        <div onclick="closeModal()" class="w-full h-full bg-black/70 backdrop-blur-xs flex items-end justify-center p-3">
+          <div onclick="event.stopPropagation()" class="w-full bg-slate-900 border border-slate-700 rounded-3xl p-5 shadow-2xl animate-slide-up space-y-4">
+            <div class="flex justify-between items-center">
+              <h2 class="text-base font-extrabold text-white">🔥 記錄今日運動消耗</h2>
+              <button onclick="closeModal()" class="w-7 h-7 rounded-full bg-slate-800 text-slate-400 text-xs font-bold">✕</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              ${[
+                { n: '長跑 / 間歇 60分', k: 450 }, { n: '全身肌力訓練 50分', k: 260 },
+                { n: '輕鬆慢跑 40分', k: 280 }, { n: '休息日伸展', k: 0 }
+              ].map(e => `
+                <button onclick="setExerciseKcal(${e.k})" class="p-3 rounded-2xl bg-slate-950/70 hover:bg-sky-500/15 border border-slate-800 text-left">
+                  <div class="text-xs font-extrabold text-white">${e.n}</div>
+                  <div class="text-[11px] font-bold text-sky-400 mt-0.5">+${e.k} kcal</div>
+                </button>`).join('')}
+            </div>
+            <form onsubmit="event.preventDefault(); setExerciseKcal(document.getElementById('exInput').value);" class="flex gap-2">
+              <input id="exInput" type="number" min="0" max="3000" value="${appState.exerciseKcal}" class="flex-1 px-3 py-2.5 rounded-2xl bg-slate-800 border border-slate-700 text-sm font-extrabold text-white" />
+              <button type="submit" class="px-5 py-2.5 rounded-2xl bg-sky-500 text-slate-950 text-xs font-extrabold">套用</button>
+            </form>
+          </div>
+        </div>
+      `);
+    }
+
+    function setExerciseKcal(val) {
+      appState.exerciseKcal = Math.max(0, Math.min(3500, Math.round(Number(val) || 0)));
+      saveState(); closeModal(); renderApp();
+      showToast(`運動消耗已更新為 ${appState.exerciseKcal} kcal`, 'success');
+    }
+
+    function exportJsonBackup() {
+      try {
+        const jsonStr = JSON.stringify(appState, null, 2);
+        const blob = new Blob([jsonStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `carbloop_backup_${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('✅ 已匯出 JSON 備份檔', 'success');
+      } catch (e) {
+        copyTextToClipboard(JSON.stringify(appState), 'JSON 備份內容');
+      }
+    }
+
+    function importJsonBackup(inputEl) {
+      const file = inputEl?.files?.[0];
+      if (!file) return;
+      inputEl.value = '';
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(String(ev.target?.result || ''));
+          if (!parsed || !parsed.profile || !Array.isArray(parsed.weeklyPlan)) {
+            throw new Error('格式不符');
+          }
+          appState = { ...createDefaultState(), ...parsed };
+          saveState();
+          renderApp();
+          showToast('✅ 已成功匯入 JSON 備份資料', 'success');
+        } catch (err) {
+          showToast('匯入失敗：請確認為有效的碳循日記 JSON 備份檔', 'warn');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function addFoodLogInternal(foodId, mealKey, servings = 1, offset = 0) {
+      appState.logs.push({
+        id: 'log_' + Date.now() + '_' + offset + '_' + Math.random().toString(36).slice(2, 6),
+        meal: mealKey, foodId, servings: Number(servings) || 1, timestamp: Date.now()
+      });
+      appState.recentFoodIds = [foodId, ...appState.recentFoodIds.filter(id => id !== foodId)].slice(0, 12);
+    }
+
+    function quickAddSingleFood(foodId, mealKey) {
+      const food = getFoodById(foodId);
+      if (!food) return;
+      addFoodLogInternal(foodId, mealKey, 1);
+      saveState(); renderApp();
+      showToast(`已加入 1 份「${food.name}」`, 'success');
+    }
+
+    function copyYesterdayMeal(mealKey) {
+      const list = YESTERDAY_MEALS[mealKey] || [];
+      if (list.length === 0) return;
+      list.forEach((it, idx) => addFoodLogInternal(it.foodId, mealKey, it.servings, idx));
+      saveState(); renderApp();
+      const mealName = MEAL_SECTIONS.find(m => m.key === mealKey)?.name || '';
+      showToast(`已複製昨日${mealName}（共 ${list.length} 項）`, 'success');
+    }
+
+    function applySavedMeal(mealId) {
+      const sm = appState.savedMeals.find(m => m.id === mealId);
+      if (!sm) return;
+      sm.items.forEach((it, idx) => addFoodLogInternal(it.foodId, uiState.selectedMealForAdd, it.servings, idx));
+      saveState(); closeModal(); renderApp();
+      showToast(`已加入套餐「${sm.name}」`, 'success');
+    }
+
+    function deleteLogItem(logId) {
+      appState.logs = appState.logs.filter(l => l.id !== logId);
+      saveState(); renderApp();
+      showToast('已移除此筆紀錄', 'info');
+    }
+
+    function setTodayDayType(type) {
+      appState.weeklyPlan[appState.todayIndex] = type;
+      saveState(); renderApp();
+      showToast(`今日已切換為「${DAY_THEMES[type].emoji} ${DAY_THEMES[type].label}」`, 'info');
+    }
+
+    function addWater(delta) {
+      appState.waterMl = Math.max(0, Math.min(6000, appState.waterMl + delta));
+      saveState(); renderApp();
+      showToast(`💧 飲水 +${delta}ml`, 'success');
+    }
+
+    function resetWater() {
+      appState.waterMl = 0;
+      saveState(); renderApp();
+      showToast('💧 今日飲水已歸零', 'info');
+    }
+
+    function toggleSwapMode() {
+      uiState.swapMode = !uiState.swapMode;
+      uiState.swapSourceIndex = null;
+      renderApp();
+    }
+
+    function handleCycleDayClick(idx) {
+      if (uiState.swapMode) {
+        if (uiState.swapSourceIndex === null) {
+          uiState.swapSourceIndex = idx;
+          renderApp();
+        } else if (uiState.swapSourceIndex === idx) {
+          uiState.swapSourceIndex = null;
+          renderApp();
+        } else {
+          const a = uiState.swapSourceIndex;
+          const tmp = appState.weeklyPlan[a];
+          appState.weeklyPlan[a] = appState.weeklyPlan[idx];
+          appState.weeklyPlan[idx] = tmp;
+          uiState.swapSourceIndex = null;
+          uiState.swapMode = false;
+          saveState(); renderApp();
+          showToast(`⇄ 已互換 ${WEEK_DAYS[a]} 與 ${WEEK_DAYS[idx]}`, 'success');
+        }
+        return;
+      }
+      const order = ['HIGH', 'MEDIUM', 'LOW'];
+      appState.weeklyPlan[idx] = order[(order.indexOf(appState.weeklyPlan[idx]) + 1) % 3];
+      saveState(); renderApp();
+    }
+
+    function setTodayIndex(idx) {
+      appState.todayIndex = idx;
+      saveState(); renderApp();
+      showToast(`已將今日切換至 ${WEEK_DAYS[idx]}`, 'info');
+    }
+
+    function applyCycleTemplate(tplId) {
+      const tpl = CYCLE_TEMPLATES.find(t => t.id === tplId);
+      if (!tpl) return;
+      appState.weeklyPlan = [...tpl.plan];
+      saveState(); renderApp();
+      showToast(`已套用「${tpl.name}」`, 'success');
+    }
+
+    function applyGoalPreset(goal) {
+      appState.profile.goal = goal;
+      if (goal === 'FAT_LOSS') appState.profile.carbMult = { HIGH: 2.6, MEDIUM: 1.7, LOW: 1.1 };
+      else if (goal === 'MAINTAIN') appState.profile.carbMult = { HIGH: 3.0, MEDIUM: 2.0, LOW: 1.3 };
+      else appState.profile.carbMult = { HIGH: 3.4, MEDIUM: 2.2, LOW: 1.5 };
+      saveState(); renderApp();
+    }
+
+    function updateProfileField(field, value) {
+      const num = Number(value);
+      if (!isNaN(num) && num > 0) {
+        appState.profile[field] = num;
+        saveState(); renderApp();
+      }
+    }
+
+    function updateNestedProfile(group, key, value) {
+      const num = Number(value);
+      if (!isNaN(num) && num > 0) {
+        appState.profile[group][key] = num;
+        saveState(); renderApp();
+      }
+    }
+
+    function confirmResetDemo() {
+      openModalHTML(`
+        <div onclick="closeModal()" class="w-full h-full bg-black/70 backdrop-blur-xs flex items-center justify-center p-6">
+          <div onclick="event.stopPropagation()" class="w-full max-w-xs bg-slate-900 border border-slate-700 rounded-3xl p-5 shadow-2xl animate-slide-up text-center space-y-3">
+            <div class="w-12 h-12 rounded-2xl bg-rose-500/20 text-rose-400 flex items-center justify-center mx-auto text-xl">↺</div>
+            <h3 class="text-base font-extrabold text-white">重置所有範例資料？</h3>
+            <p class="text-xs text-slate-400">將清空自訂食物、OCR 快取與今日紀錄，恢復初始狀態。</p>
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button onclick="closeModal()" class="py-2.5 rounded-2xl bg-slate-800 text-slate-300 text-xs font-bold">取消</button>
+              <button onclick="appState=createDefaultState(); saveState(); closeModal(); renderApp(); showToast('已重置為初始範例', 'success');" class="py-2.5 rounded-2xl bg-rose-600 text-white text-xs font-extrabold">確認重置</button>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+      const cls = {
+        success: 'bg-emerald-950/95 text-emerald-100 border-emerald-500/40',
+        warn: 'bg-amber-950/95 text-amber-100 border-amber-500/40',
+        info: 'bg-slate-900/95 text-slate-100 border-slate-700'
+      }[type] || 'bg-slate-900/95 text-slate-100 border-slate-700';
+
+      const el = document.createElement('div');
+      el.className = `px-4 py-2.5 rounded-2xl border text-xs font-bold shadow-xl transition-all duration-300 max-w-full text-center backdrop-blur-md ${cls}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-8px)';
+        setTimeout(() => el.remove(), 280);
+      }, 2800);
+    }
+
+    function copyTextToClipboard(text, label = '內容') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast(`✓ 已複製「${label}」`, 'success');
+      } catch (e) {
+        showToast('複製失敗，請手動選取文字', 'warn');
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const el = document.getElementById('statusTime');
+      if (el) el.textContent = new Date().toTimeString().slice(0, 5);
+      renderApp();
+    });
+  </script>
+</body>
+</html>
